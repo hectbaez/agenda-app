@@ -93,7 +93,7 @@ route('GET', '/api/me', 'any', (req, res, { user }) =>
   send(res, 200, { user, modulos: modulos.filter(m => !m.roles || m.roles.includes(user.rol)) }));
 
 // ---- Servidor ---------------------------------------------------------
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
 
 function serveFile(res, file) {
   fs.readFile(file, (err, data) => {

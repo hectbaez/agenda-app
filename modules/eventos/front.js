@@ -3,6 +3,24 @@ const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
 const local = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const larga = s => local(s).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' });
 
+// Celulares y tabletas: se ofrece el botón de cámara (el sistema pide el permiso al abrirla)
+const movil = matchMedia('(pointer: coarse)').matches || /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+
+// Las fotos de la cámara pesan varios MB: se reducen a 1600 px (JPEG) antes de subirlas
+async function comprimir(file) {
+  try {
+    const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+    if (!blob) return file;
+    const n = new Date(), p = x => String(x).padStart(2, '0');
+    return new File([blob], `foto-${n.getFullYear()}${p(n.getMonth() + 1)}${p(n.getDate())}-${p(n.getHours())}${p(n.getMinutes())}${p(n.getSeconds())}${String(n.getMilliseconds()).padStart(3, '0')}.jpg`, { type: 'image/jpeg' });
+  } catch { return file; }
+}
+
 export default {
   async render(root, app) {
     const { api, el, esc, toast, esEditor, subir, urlArchivo } = app;
@@ -30,7 +48,7 @@ export default {
       root.innerHTML = `<div class="bar"><h2>Mi agenda</h2>${esEditor ? '<button class="btn nuevo">＋ Nuevo evento</button>' : ''}</div>
         <div class="dos"><section class="dia"><h2>Hoy</h2><div class="fecha">${larga(sh)}</div><div class="c"></div></section>
         <section class="dia man"><h2>Mañana</h2><div class="fecha">${larga(sm)}</div><div class="c"></div></section></div>
-        <div class="cal"></div><div class="dsel"></div>`;
+        <div class="cal"></div>`;
       const [ch, cm] = root.querySelectorAll('.dia .c');
       for (const [caja, fecha, txt] of [[ch, sh, 'No tienes eventos hoy 🎉'], [cm, sm, 'No hay eventos mañana']]) {
         const l = eventos.filter(e => e.fecha === fecha);
@@ -77,18 +95,28 @@ export default {
         mes = n === 0 ? new Date(hoy.getFullYear(), hoy.getMonth(), 1) : new Date(y, m + n, 1);
         pintarCal();
       });
-      caja.querySelectorAll('.d').forEach(b => b.onclick = () => { sel = b.dataset.f; pintarCal(); pintarDia(); });
-      pintarDia();
+      caja.querySelectorAll('.d').forEach(b => b.onclick = () => { sel = b.dataset.f; pintarCal(); popupDia(sel); });
     }
 
-    function pintarDia() {
-      const caja = root.querySelector('.dsel');
-      const l = eventos.filter(e => e.fecha === sel);
-      caja.innerHTML = `<div class="bar" style="margin:18px 0 6px"><h3 class="sec-t" style="margin:0">${larga(sel)}</h3>
-        ${esEditor ? '<button class="btn sm agr">＋ Agregar este día</button>' : ''}</div>`;
-      if (!l.length) caja.append(el('<div class="vacio">Sin eventos este día</div>'));
-      l.forEach(e => caja.append(tarjeta(e)));
-      caja.querySelector('.agr')?.addEventListener('click', () => formulario(null, sel));
+    // Ventana emergente con todo lo que hay en el día tocado
+    function popupDia(fecha) {
+      const l = eventos.filter(e => e.fecha === fecha).sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
+      const m = ventana(`<div class="pdia"><h2>${larga(fecha)}</h2>
+        <div class="sub">${l.length ? l.length + (l.length === 1 ? ' evento' : ' eventos') : 'Sin eventos este día'}</div><div class="lista-dia"></div>
+        <div class="acciones">${esEditor ? '<button class="btn agr">＋ Agregar evento este día</button>' : ''}<button class="btn sec cerrar">Cerrar</button></div></div>`);
+      const caja = m.querySelector('.lista-dia');
+      for (const e of l) {
+        const n = e.archivos.length;
+        const c = el(`<div class="ev pev"><div class="h">${esc(e.hora || '—')}</div><div class="cuerpo">
+          <div class="t">${esc(e.titulo)}</div>${e.lugar ? `<div class="s">📍 ${esc(e.lugar)}</div>` : ''}
+          ${e.descripcion ? `<div class="s desc">${esc(e.descripcion)}</div>` : ''}
+          ${n ? `<div class="s">📎 ${n} ${n === 1 ? 'archivo adjunto' : 'archivos adjuntos'}</div>` : ''}</div>
+          <span class="ver-mas">Ver ›</span></div>`);
+        c.onclick = () => { m.remove(); detalle(e.id); };
+        caja.append(c);
+      }
+      m.querySelector('.cerrar').onclick = () => m.remove();
+      m.querySelector('.agr')?.addEventListener('click', () => { m.remove(); formulario(null, fecha); });
     }
 
     function ventana(html) {
@@ -105,7 +133,9 @@ export default {
         ${e.lugar ? `<p>📍 ${esc(e.lugar)}</p>` : ''}${e.descripcion ? `<p>${esc(e.descripcion)}</p>` : ''}
         <label>Archivos adjuntos</label><div class="adj"></div>
         ${esEditor ? `<div style="margin-top:12px"><label class="btn sec sm" style="display:inline-block;cursor:pointer;margin:0">
-          📎 Adjuntar PDF o imagen<input type="file" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp" multiple hidden></label></div>` : ''}
+          📎 Adjuntar PDF o imagen<input type="file" class="arch" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp" multiple hidden></label>
+          ${movil ? `<label class="btn sec sm" style="display:inline-block;cursor:pointer;margin:0 0 0 8px">
+          📷 Tomar foto<input type="file" class="cam" accept="image/*" capture="environment" hidden></label>` : ''}</div>` : ''}
         <div class="acciones">${esEditor ? '<button class="btn red sm del">Eliminar</button><button class="btn sec ed">Editar</button>' : ''}
         <button class="btn cerrar">Cerrar</button></div></div>`);
       const adj = m.querySelector('.adj');
@@ -129,11 +159,13 @@ export default {
         await api('/api/eventos/' + e.id, { method: 'DELETE' });
         m.remove(); toast('Evento eliminado'); cargar();
       });
-      m.querySelector('input[type=file]')?.addEventListener('change', async ev => {
-        for (const f of ev.target.files) {
+      for (const inp of m.querySelectorAll('input[type=file]')) inp.addEventListener('change', async ev => {
+        const camara = inp.classList.contains('cam');
+        for (let f of [...ev.target.files]) {
           try {
+            if (camara) f = await comprimir(f);
             await subir(`/api/eventos/${e.id}/archivos`, f);
-            toast('Archivo adjuntado');
+            toast(camara ? 'Foto adjuntada' : 'Archivo adjuntado');
           } catch (er) { toast(f.name + ': ' + er.message); }
         }
         m.remove(); await cargar(); detalle(id);
@@ -147,18 +179,32 @@ export default {
         <label>Hora<input type="time" name="hora" value="${esc(e?.hora)}"></label></div>
         <label>Lugar<input type="text" name="lugar" maxlength="200" value="${esc(e?.lugar)}"></label>
         <label>Notas<textarea name="descripcion" maxlength="5000">${esc(e?.descripcion)}</textarea></label>
-        ${e ? '' : `<label>Adjuntar PDF o imagen (opcional)<input type="file" name="f" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp" multiple></label>`}
+        ${e ? '' : `<label>Adjuntar PDF o imagen (opcional)<input type="file" name="f" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp" multiple></label>
+        ${movil ? `<div class="camfila"><label class="btn sec sm" style="cursor:pointer;margin:0">📷 Tomar foto
+          <input type="file" class="cam" accept="image/*" capture="environment" hidden></label><span class="fotos"></span></div>` : ''}`}
         <div class="err"></div>
         <div class="acciones"><button type="button" class="btn sec can">Cancelar</button><button class="btn">Guardar</button></div></form>`);
       const f = m.querySelector('form');
       f.querySelector('.can').onclick = () => m.remove();
+      const fotos = []; // fotos tomadas con la cámara, pendientes de guardar con el evento
+      const lf = f.querySelector('.fotos');
+      f.querySelector('.cam')?.addEventListener('change', async ev => {
+        for (const x of [...ev.target.files]) fotos.push(await comprimir(x));
+        ev.target.value = '';
+        lf.innerHTML = '';
+        fotos.forEach((x, i) => {
+          const c = el(`<span class="foto-chip">📷 ${i + 1} <button type="button" aria-label="Quitar foto">×</button></span>`);
+          c.querySelector('button').onclick = () => { fotos.splice(i, 1); ev.target.dispatchEvent(new Event('change')); };
+          lf.append(c);
+        });
+      });
       f.onsubmit = async ev => {
         ev.preventDefault();
         const d = Object.fromEntries(new FormData(f));
         try {
           const g = e ? await api('/api/eventos/' + e.id, { method: 'PUT', json: d }) : await api('/api/eventos', { method: 'POST', json: d });
           const msgs = [];
-          for (const file of f.f?.files || []) {
+          for (const file of [...(f.f?.files || []), ...fotos]) {
             try { await subir(`/api/eventos/${g.id}/archivos`, file); }
             catch (er) { msgs.push(file.name + ': ' + er.message); }
           }

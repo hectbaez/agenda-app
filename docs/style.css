@@ -165,3 +165,23 @@ textarea { min-height: 90px; resize: vertical; }
 .cta small { color: var(--mute); }
 .blk { border: 0; background: none; cursor: pointer; opacity: .45; padding: 0 2px; }
 .blk:hover { opacity: 1; }
+
+/* Ventana del día (calendario) */
+.pdia h2 { text-transform: none; }
+.pdia h2::first-letter { text-transform: uppercase; }
+.pdia .sub { color: var(--mute); margin: -8px 0 12px; }
+.pev { align-items: flex-start; }
+.pev .cuerpo { flex: 1; min-width: 0; }
+.pev .desc { white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ver-mas { color: var(--main); font-weight: 600; white-space: nowrap; align-self: center; }
+.lista-dia { display: grid; gap: 2px; max-height: 55vh; overflow: auto; }
+
+/* Cámara */
+.camfila { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.foto-chip { background: #e0e9ff; color: var(--main); border-radius: 20px; padding: 3px 4px 3px 12px; font-size: 14px; margin-right: 6px; display: inline-block; }
+.foto-chip button { border: 0; background: none; cursor: pointer; color: var(--red); font-size: 16px; padding: 0 6px; }
+
+/* App instalada (pantalla completa en el celular): respetar notch y barra inferior */
+header.top { padding-top: env(safe-area-inset-top); }
+main { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
+@media (display-mode: standalone) { body { overscroll-behavior-y: none; } }

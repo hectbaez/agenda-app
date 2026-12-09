@@ -70,6 +70,20 @@ if (cfg.modo === 'prueba') {
   document.body.prepend(b);
 }
 
+// ---- App instalable (acceso directo con aspecto de app nativa) ------------
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+let evInstalar = null;
+const instalada = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+function actualizarInstalar() { document.querySelectorAll('.inst').forEach(b => { b.hidden = instalada() || !(evInstalar || esIOS); }); }
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); evInstalar = e; actualizarInstalar(); });
+addEventListener('appinstalled', () => { evInstalar = null; actualizarInstalar(); toast('App instalada ✔'); });
+document.addEventListener('click', async e => {
+  if (!e.target.closest('.inst')) return;
+  if (evInstalar) { evInstalar.prompt(); await evInstalar.userChoice; evInstalar = null; actualizarInstalar(); }
+  else alert('Para instalarla en iPhone o iPad: toca el botón Compartir (⬆️) de Safari y elige "Añadir a pantalla de inicio".');
+});
+
 // ---- Entrada con usuario y contraseña --------------------------------
 export const PERFILES = { admin: 'Administrador', editor: 'Editor', lector: 'Solo lectura' };
 
@@ -87,8 +101,10 @@ function login() {
         <label for="clave" style="margin-top:16px">Contraseña</label>
         <div class="clave"><input id="clave" class="campo" type="password" autocomplete="current-password" required>
           <button type="button" class="ver" aria-label="Mostrar contraseña">Mostrar</button></div>
-        <div class="err" role="alert"></div><button class="btn grande">Entrar</button></form>${cuentas}
+        <div class="err" role="alert"></div><button class="btn grande">Entrar</button></form>
+      <button type="button" class="btn sec inst" hidden style="width:100%;margin-top:14px">📲 Instalar app en este dispositivo</button>${cuentas}
     </div></section></div>`;
+  actualizarInstalar();
   const f = $app.querySelector('form'), usr = f.querySelector('#usuario'), inp = f.querySelector('#clave');
   const ver = f.querySelector('.ver');
   ver.onclick = () => { const t = inp.type === 'password'; inp.type = t ? 'text' : 'password'; ver.textContent = t ? 'Ocultar' : 'Mostrar'; inp.focus(); };
@@ -107,7 +123,8 @@ async function start() {
 
   $app.innerHTML = `<header class="top"><div class="in"><span class="logo">📅 Mi Agenda</span><nav></nav>
     <span class="quien"><span>${esc(me.user.nombre)}</span><span class="badge ${me.user.rol}">${PERFILES[me.user.rol]}</span>
-    <button class="btn sec sm salir">Salir</button></span></div></header><main></main>`;
+    <button class="btn sec sm inst" hidden>📲 Instalar</button><button class="btn sec sm salir">Salir</button></span></div></header><main></main>`;
+  actualizarInstalar();
   const nav = $app.querySelector('nav'), main = $app.querySelector('main');
   $app.querySelector('.salir').onclick = async () => { await api('/api/logout', { method: 'POST' }); login(); };
 

@@ -13,6 +13,13 @@ Sin dependencias: solo necesita [Node.js](https://nodejs.org) 18 o superior.
   - **Detrás de un proxy** (Caddy, Nginx…) pon `"proxy": true` en `config.json` (o `AGENDA_PROXY=1`) para leer la IP real desde `X-Forwarded-For`.
     Sin proxy debe quedar en `false`, o cualquiera podría falsear su IP.
 
+- **Calendario:** al tocar un día se abre una ventana con todo lo que hay ese día (hora, lugar, notas, adjuntos); los editores pueden agregar un evento desde ahí.
+- **Cámara (celulares y tabletas):** el botón **📷 Tomar foto** abre la cámara y adjunta la foto al evento. El navegador pide el permiso de cámara la primera vez.
+  Las fotos se reducen a 1600 px antes de subirlas.
+- **App instalable:** la página trae manifest, íconos y service worker. En Android/Chrome aparece el botón **📲 Instalar**; en iPhone/iPad:
+  Safari → Compartir → *Añadir a pantalla de inicio*. Se abre a pantalla completa, sin barra del navegador. Requiere **HTTPS** (o `localhost`);
+  por `http://IP-de-la-red` el navegador solo crea un marcador. Los íconos se regeneran con `node scripts/make-icons.js`.
+
 ## Modos de funcionamiento
 
 | Modo | Dónde guarda los datos | Cómo se usa |
