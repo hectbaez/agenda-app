@@ -87,7 +87,18 @@ export function crearMock(semilla, modulos, almacen) {
 
   // ---- Utilidades ----
   const pub = u => ({ id: u.id, nombre: u.nombre, usuario: u.usuario, rol: u.rol });
-  const yo = () => db.usuarios.find(u => u.id === sessionStorage.getItem(SES));
+  // Sesión en este dispositivo: dura 48 h y se renueva mientras se use (guardada en localStorage)
+  const SESION_MS = 48 * 3600e3;
+  const sesSet = id => localStorage.setItem(SES, JSON.stringify({ id, exp: Date.now() + SESION_MS }));
+  const sesQuitar = () => localStorage.removeItem(SES);
+  const sesGet = () => {
+    try {
+      const s = JSON.parse(localStorage.getItem(SES) || 'null');
+      if (s && s.exp > Date.now()) { if (s.exp - Date.now() < SESION_MS - 3600e3) sesSet(s.id); return s.id; }
+    } catch {}
+    return null;
+  };
+  const yo = () => db.usuarios.find(u => u.id === sesGet());
   const log = (user, accion, detalle = '') => {
     db.bitacora.push({ t: new Date().toISOString(), usuario: user?.usuario || '-', nombre: user?.nombre || '', rol: user?.rol || '', ip: 'navegador', accion, detalle: String(detalle).slice(0, 500) });
     ultimaAccion = accion + (detalle ? ' · ' + String(detalle).slice(0, 60) : ''); sucio = true;
@@ -131,11 +142,11 @@ export function crearMock(semilla, modulos, almacen) {
       log({ usuario: usuario.slice(0, 40) }, 'Inicio de sesión fallido', 'Usuario o contraseña incorrectos');
       throw new Err(401, 'Usuario o contraseña incorrectos', { guardar: true });
     }
-    sessionStorage.setItem(SES, u.id);
+    sesSet(u.id);
     log(u, 'Inicio de sesión');
     return { user: pub(u) };
   });
-  R('POST', '/api/logout', undefined, ({ user }) => { if (user) log(user, 'Cierre de sesión'); sessionStorage.removeItem(SES); return { ok: true }; });
+  R('POST', '/api/logout', undefined, ({ user }) => { if (user) log(user, 'Cierre de sesión'); sesQuitar(); return { ok: true }; });
   R('GET', '/api/me', 'any', ({ user }) => ({ user: pub(user), modulos: modulos.filter(m => !m.roles || m.roles.includes(user.rol)) }));
 
   R('POST', '/api/clave', 'any', ({ body, user }) => {
@@ -148,8 +159,21 @@ export function crearMock(semilla, modulos, almacen) {
     return { user: pub(u) };
   });
 
-  R('GET', '/api/eventos', 'any', ({ user }) => {
-    logLeer(user, 'Consultó la agenda');
+  // Alarmas: preferencias por usuario (mismas reglas que el servidor)
+  const AVISOS_OK = [0, 5, 10, 15, 30, 60, 120, 1440], SONIDOS = ['campana', 'bocina', 'digital'];
+  const alarmasDe = u => ({ activa: true, avisos: [60], sonido: 'campana', volumen: 0.8, ...(u.alarmas || {}) });
+  R('GET', '/api/preferencias', 'any', ({ user }) => ({ alarmas: alarmasDe(db.usuarios.find(x => x.id === user.id)) }));
+  R('PUT', '/api/preferencias', 'any', ({ body, user }) => {
+    const b = body.alarmas ?? {};
+    const avisos = [...new Set((Array.isArray(b.avisos) ? b.avisos : []).map(Number).filter(n => AVISOS_OK.includes(n)))].sort((x, y) => x - y);
+    const a = { activa: !!b.activa, avisos, sonido: SONIDOS.includes(b.sonido) ? b.sonido : 'campana', volumen: Math.min(1, Math.max(0.1, Number(b.volumen) || 0.8)) };
+    db.usuarios.find(x => x.id === user.id).alarmas = a;
+    log(user, 'Configuró sus alarmas', a.activa ? `avisos: ${avisos.join(', ') || 'ninguno'} min antes` : 'desactivadas');
+    return { alarmas: a };
+  });
+
+  R('GET', '/api/eventos', 'any', ({ user, query }) => {
+    if (!query.get('auto')) logLeer(user, 'Consultó la agenda'); // auto=1: refresco de las alarmas, no se anota
     return [...db.eventos].sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
   });
   R('POST', '/api/eventos', 'editor', ({ body, user }) => {
@@ -348,12 +372,12 @@ export function crearMock(semilla, modulos, almacen) {
   const desconectar = () => localStorage.removeItem(TOKEN);
 
   async function reset() {
-    if (!remoto) { localStorage.removeItem(KEY); sessionStorage.removeItem(SES); location.reload(); return; }
+    if (!remoto) { localStorage.removeItem(KEY); sesQuitar(); location.reload(); return; }
     await refrescar(true);
     db = semillaDb(); db.bitacora = [];
     ultimaAccion = 'restablece los datos de prueba';
     await persistir();
-    sessionStorage.removeItem(SES); location.reload();
+    sesQuitar(); location.reload();
   }
   return { api, subir, urlArchivo, reset, estado, conectar, desconectar };
 }

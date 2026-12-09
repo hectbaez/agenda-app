@@ -20,6 +20,24 @@ Sin dependencias: solo necesita [Node.js](https://nodejs.org) 18 o superior.
   Safari → Compartir → *Añadir a pantalla de inicio*. Se abre a pantalla completa, sin barra del navegador. Requiere **HTTPS** (o `localhost`);
   por `http://IP-de-la-red` el navegador solo crea un marcador. Los íconos se regeneran con `node scripts/make-icons.js`.
 
+- **Sesión de 48 h:** al entrar, el usuario sigue dentro en ese dispositivo 48 horas y el plazo se renueva mientras use la app. Las sesiones se guardan
+  (solo la huella del token) en `data/sesiones.json` o en la base SQL, así que **sobreviven a reinicios del servidor**. `AGENDA_SESION_HORAS` cambia la duración.
+- **Alarmas de eventos (botón ⏰ Alarmas):** cada usuario, sea cual sea su perfil, elige cuánto antes debe sonar (al comenzar, 5/10/15/30 min, 1/2 h, 1 día),
+  el sonido (campana, bocina, reloj digital) y el volumen. Al llegar la hora suena y sale una ventana con *Entendido* / *Posponer 5 min*; si se permiten las
+  notificaciones del sistema, también aparece una aunque la pestaña esté oculta. Se guarda por usuario (`/api/preferencias`), así que lo ve en todos sus dispositivos.
+  - **Sonido:** suena **solo mientras la app esté abierta** en el dispositivo (puede estar en segundo plano). Si el equipo se bloquea o el navegador descarta la pestaña,
+    no suena; los navegadores de celular son los más estrictos.
+  - **Notificaciones push (con la app cerrada):** en ⏰ Alarmas → *Notificaciones push* → **Activar en este dispositivo** (pide el permiso del navegador). Desde entonces el
+    **servidor** envía el aviso a ese dispositivo a la hora elegida, aunque la app esté cerrada o el equipo bloqueado, y al tocarla abre la app. Si la app está abierta y a la vista,
+    no se duplica: avisa ella con sonido. Detalles:
+    - Requiere **HTTPS** (o `localhost`) y no existe en la versión de GitHub Pages (no tiene servidor). En iPhone/iPad solo funciona con la app **instalada** (Compartir → *Añadir a pantalla de inicio*, iOS 16.4+).
+    - Usa Web Push estándar sin dependencias (`core/push.js`): claves VAPID propias que se generan solas y quedan en el almacén (`config-push`), mensajes cifrados (RFC 8291), un aviso cada 30 s como máximo de retraso.
+      Solo se envía a los servicios push de Google, Mozilla, Apple y Microsoft. `AGENDA_PUSH_CONTACTO` (por ejemplo `mailto:tu@correo.com`) define el contacto del token VAPID.
+    - La hora del evento se interpreta en la **zona horaria del dispositivo** que se suscribió. Un usuario puede tener hasta 10 dispositivos.
+    - El servidor debe estar encendido y con una sola instancia (los avisos pendientes se calculan en memoria).
+  - El navegador solo deja sonar tras un toque en la página: si hace falta, aparece una franja amarilla *«Toca aquí para activar el sonido»*.
+  - Los eventos sin hora no tienen alarma. Un aviso que se pasó mientras la app estaba cerrada no suena después de que el evento empieza.
+
 ## Modos de funcionamiento
 
 | Modo | Dónde guarda los datos | Cómo se usa |

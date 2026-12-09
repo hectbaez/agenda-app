@@ -186,3 +186,14 @@ header.top { padding-top: env(safe-area-inset-top); }
 main { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
 @media (display-mode: standalone) { body { overscroll-behavior-y: none; } }
 .banner-prueba a { color: #92400e; font-weight: 600; }
+
+/* ---- Alarmas de eventos ---- */
+.alarma-aviso { position: sticky; top: 0; z-index: 30; background: #fff3cd; color: #664d03; padding: 10px 14px; text-align: center; cursor: pointer; font-size: 15px; border-bottom: 1px solid #ecd78a; }
+.alarma-modal { z-index: 40; }
+.alarma-item { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 12px 0; border-top: 1px solid var(--line); }
+.alarma-bt { display: flex; gap: 8px; flex-wrap: wrap; }
+.alarma-pulso { display: inline-block; animation: alarma-pulso 1s ease-in-out infinite; }
+@keyframes alarma-pulso { 50% { transform: scale(1.18) rotate(-8deg); } }
+.chk { display: flex; gap: 10px; align-items: center; padding: 6px 0; font-weight: 400; cursor: pointer; }
+.chk input { width: 20px; height: 20px; }
+@media (max-width: 640px) { .quien .btn .tx { display: none; } }

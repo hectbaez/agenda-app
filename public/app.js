@@ -2,7 +2,9 @@
 // Un módulo (modules/<id>/front.js) exporta: export default { render(contenedor, app) }
 // Funciona con el servidor real o, en modo prueba estático (GitHub Pages), con mock-api.js.
 // Las rutas son relativas (sin "/" inicial) para que funcione también bajo /nombre-del-repo/.
+import { crearAlarmas } from './alarmas.js';
 const $app = document.getElementById('app');
+let alarmas = null; // alarmas de eventos (se crea al iniciar sesión)
 
 export function el(html) {
   const t = document.createElement('template');
@@ -46,6 +48,7 @@ export async function api(url, opts = {}) {
     if (e.status === 401 && url !== 'api/login' && !opts.silencio) { start(); throw new Error('Sesión vencida'); }
     throw e;
   }
+  if (opts.method && opts.method !== 'GET' && /^api\/eventos/.test(url)) alarmas?.recargar(); // un evento cambió: se rehacen las alarmas
   return d;
 }
 
@@ -106,6 +109,7 @@ document.addEventListener('click', async e => {
 export const PERFILES = { admin: 'Administrador', editor: 'Editor', lector: 'Solo lectura' };
 
 function login() {
+  alarmas?.detener();
   const cuentas = cfg.modo === 'prueba' && cfg.cuentas?.length ? `<div class="cuentas"><b>Cuentas de prueba</b> (toca una para llenarla)
     ${cfg.cuentas.map(c => `<button type="button" class="cta" data-u="${esc(c.usuario)}" data-c="${esc(c.clave)}"><span>${esc(c.usuario)}</span><small>${esc(PERFILES[c.rol] || c.rol)}</small></button>`).join('')}</div>` : '';
   $app.innerHTML = `<div class="auth">
@@ -185,9 +189,13 @@ async function start() {
 
   $app.innerHTML = `<header class="top"><div class="in"><span class="logo">📅 Mi Agenda</span><nav></nav>
     <span class="quien"><span>${esc(me.user.nombre)}</span><span class="badge ${me.user.rol}">${PERFILES[me.user.rol]}</span>
-    <button class="btn sec sm inst" hidden>📲 Instalar</button><button class="btn sec sm clave">🔑 Contraseña</button><button class="btn sec sm salir">Salir</button></span></div></header><main></main>`;
+    <button class="btn sec sm inst" hidden>📲 Instalar</button><button class="btn sec sm alarma" title="Alarmas de eventos">⏰<span class="tx"> Alarmas</span></button><button class="btn sec sm clave" title="Cambiar mi contraseña">🔑<span class="tx"> Contraseña</span></button><button class="btn sec sm salir">Salir</button></span></div></header><main></main>`;
   actualizarInstalar();
   $app.querySelector('.clave').onclick = dialogoClave;
+  alarmas?.detener();
+  alarmas = crearAlarmas({ api, el, esc, toast, alVencer: start, refrescoMs: mock ? 300000 : 120000, push: !mock }); // con GitHub (mock) se consulta menos para no agotar su límite
+  $app.querySelector('.alarma').onclick = () => alarmas.configurar();
+  alarmas.iniciar(me.user);
   const nav = $app.querySelector('nav'), main = $app.querySelector('main');
   $app.querySelector('.salir').onclick = async () => { await api('/api/logout', { method: 'POST' }); login(); };
 

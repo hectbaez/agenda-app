@@ -34,8 +34,8 @@ module.exports = ({ route, send, json, raw, store }) => {
     return { e };
   }
 
-  route('GET', '/api/eventos', 'any', (req, res, { log }) => {
-    log('Consultó la agenda');
+  route('GET', '/api/eventos', 'any', (req, res, { log, query }) => {
+    if (!query.get('auto')) log('Consultó la agenda'); // auto=1: refresco automático de las alarmas, no se anota en la bitácora
     send(res, 200, [...eventos].sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || ''))));
   });
 

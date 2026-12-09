@@ -6,7 +6,17 @@ const store = require('./store');
 const ROLES = ['admin', 'editor', 'lector'];
 const seed = require('./seed');
 const users = store.collection('usuarios', seed.usuarios(hash)); // en modo prueba se siembra desde datos-prueba.json
-const sessions = new Map(); // token -> { id, exp }
+// Sesiones persistentes: sobreviven a reinicios del servidor. Duran 48 h y se renuevan mientras el usuario siga usando la app
+// (AGENDA_SESION_HORAS cambia la duración). Solo se guarda la huella del token, nunca el token.
+const SESION_MS = (parseFloat(process.env.AGENDA_SESION_HORAS) || 48) * 3600e3;
+const sesiones = store.collection('sesiones', []); // { id: huella, uid, exp }
+const huella = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+function purgarSesiones() {
+  const ahora = Date.now(), antes = sesiones.length;
+  for (let i = sesiones.length - 1; i >= 0; i--) if (sesiones[i].exp < ahora) sesiones.splice(i, 1);
+  if (sesiones.length !== antes) store.save('sesiones');
+}
+purgarSesiones();
 const intentos = new Map(); // ip -> { n, hasta }  (freno a fuerza bruta)
 
 function hash(clave, salt = crypto.randomBytes(16).toString('hex')) {
@@ -64,9 +74,14 @@ function login(usuario, clave, ip) {
   }
   intentos.delete(ip);
   const token = crypto.randomBytes(24).toString('hex');
-  sessions.set(token, { id: u.id, exp: Date.now() + 12 * 3600e3 });
+  purgarSesiones();
+  sesiones.push({ id: huella(token), uid: u.id, exp: Date.now() + SESION_MS });
+  store.save('sesiones');
   return { token, user: pub(u) };
 }
+
+// Preferencias de alarma del usuario (con valores por defecto)
+const alarmasDe = u => ({ activa: true, avisos: [60], sonido: 'campana', volumen: 0.8, ...(u.alarmas || {}) });
 
 function pub(u) { return { id: u.id, nombre: u.nombre, usuario: u.usuario, rol: u.rol, cambiarClave: !!u.cambiarClave }; }
 
@@ -102,16 +117,24 @@ function cookie(req) {
 function fromRequest(req) {
   const t = cookie(req);
   if (!t) return null;
-  const s = sessions.get(t);
-  if (!s || s.exp < Date.now()) { sessions.delete(t); return null; }
-  const u = users.find(x => x.id === s.id);
-  if (!u) sessions.delete(t);
-  return u ? pub(u) : null;
+  const s = sesiones.find(x => x.id === huella(t));
+  if (!s) return null;
+  const u = s.exp >= Date.now() ? users.find(x => x.id === s.uid) : null;
+  if (!u) { sesiones.splice(sesiones.indexOf(s), 1); store.save('sesiones'); return null; }
+  if (s.exp - Date.now() < SESION_MS - 3600e3) { s.exp = Date.now() + SESION_MS; store.save('sesiones'); } // renueva, como mucho una vez por hora
+  return pub(u);
 }
 
-function logout(req) { const t = cookie(req); if (t) sessions.delete(t); }
+function logout(req) {
+  const t = cookie(req), i = t ? sesiones.findIndex(x => x.id === huella(t)) : -1;
+  if (i >= 0) { sesiones.splice(i, 1); store.save('sesiones'); }
+}
 
 // Cierra las sesiones de un usuario (al borrarlo o cambiarle la contraseña)
-function cerrarSesiones(id, salvo) { for (const [t, s] of sessions) if (s.id === id && t !== salvo) sessions.delete(t); }
+function cerrarSesiones(id, salvo) {
+  const h = salvo ? huella(salvo) : null, antes = sesiones.length;
+  for (let i = sesiones.length - 1; i >= 0; i--) if (sesiones[i].uid === id && sesiones[i].id !== h) sesiones.splice(i, 1);
+  if (sesiones.length !== antes) store.save('sesiones');
+}
 
-module.exports = { users, ROLES, hash, login, logout, fromRequest, cerrarSesiones, cambiarClave, pub, limpiarUsuario };
+module.exports = { users, ROLES, hash, login, logout, fromRequest, cerrarSesiones, cambiarClave, alarmasDe, pub, limpiarUsuario };

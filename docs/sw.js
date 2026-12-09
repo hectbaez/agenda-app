@@ -1,7 +1,7 @@
 // Service worker: permite instalar la app y abrir la pantalla aunque no haya red.
 // La API (/api/...) y los archivos adjuntos NUNCA se guardan en caché.
-const V = 'agenda-v1';
-const BASE = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png'];
+const V = 'agenda-v2';
+const BASE = ['./', 'index.html', 'style.css', 'app.js', 'alarmas.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(BASE)).then(() => self.skipWaiting()));
@@ -19,4 +19,28 @@ self.addEventListener('fetch', e => {
       return res;
     }).catch(() => caches.match(r).then(m => m || caches.match('index.html')))
   );
+});
+
+// Al tocar una notificación de alarma se abre (o se trae al frente) la app
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    const c = cs.find(x => 'focus' in x);
+    return c ? c.focus() : self.clients.openWindow('./');
+  }));
+});
+
+// Notificación push del servidor (avisos de eventos con la app cerrada). Si la app está abierta y a la vista,
+// ya avisa ella misma con sonido y no se duplica (salvo la notificación de prueba).
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data.json(); } catch {}
+  e.waitUntil((async () => {
+    const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (d.tag !== 'prueba' && cs.some(c => c.visibilityState === 'visible')) return;
+    await self.registration.showNotification(d.titulo || 'Mi Agenda', {
+      body: d.cuerpo || '', tag: d.tag || 'agenda', renotify: true, requireInteraction: true,
+      vibrate: [300, 150, 300, 150, 300], icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
+    });
+  })());
 });

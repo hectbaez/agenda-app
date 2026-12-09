@@ -11,6 +11,7 @@ const config = require('./core/config');
 const seed = require('./core/seed');
 const ip = require('./core/ip');
 const ipblock = require('./core/ipblock');
+const push = require('./core/push');
 const avisos = new Map(); // IP -> última vez que se anotó un acceso bloqueado
 
 const PORT = process.env.PORT || 3000;
@@ -82,7 +83,7 @@ route('POST', '/api/login', undefined, async (req, res) => {
   }
   audit.log(r.user, req, 'Inicio de sesión');
   const https = req.socket.encrypted || (config.proxy && req.headers['x-forwarded-proto'] === 'https'); // detrás de Azure: cookie solo por HTTPS
-  send(res, 200, { user: r.user }, { 'Set-Cookie': `sid=${r.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=43200${https ? '; Secure' : ''}` });
+  send(res, 200, { user: r.user }, { 'Set-Cookie': `sid=${r.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000${https ? '; Secure' : ''}` });
 });
 
 route('POST', '/api/logout', undefined, (req, res, { user }) => {
@@ -98,6 +99,37 @@ route('POST', '/api/clave', 'any', async (req, res, { user, log }) => {
   log('Cambió su contraseña');
   send(res, 200, { user: r.user });
 });
+
+// Alarmas de eventos: cada usuario elige cuánto antes quiere el aviso (minutos). Suenan en el navegador (public/alarmas.js).
+const AVISOS_OK = [0, 5, 10, 15, 30, 60, 120, 1440]; // al momento, 5/10/15/30 min, 1 h, 2 h, 1 día
+const SONIDOS = ['campana', 'bocina', 'digital'];
+const alarmasDe = auth.alarmasDe;
+route('GET', '/api/preferencias', 'any', (req, res, { user }) => send(res, 200, { alarmas: alarmasDe(auth.users.find(x => x.id === user.id)) }));
+route('PUT', '/api/preferencias', 'any', async (req, res, { user, log }) => {
+  const b = (await ctx.json(req)).alarmas ?? {};
+  const avisos = [...new Set((Array.isArray(b.avisos) ? b.avisos : []).map(Number).filter(n => AVISOS_OK.includes(n)))].sort((x, y) => x - y);
+  const a = { activa: !!b.activa, avisos, sonido: SONIDOS.includes(b.sonido) ? b.sonido : 'campana', volumen: Math.min(1, Math.max(0.1, Number(b.volumen) || 0.8)) };
+  auth.users.find(x => x.id === user.id).alarmas = a;
+  store.save('usuarios');
+  log('Configuró sus alarmas', a.activa ? `avisos: ${avisos.join(', ') || 'ninguno'} min antes` : 'desactivadas');
+  send(res, 200, { alarmas: a });
+});
+
+// Notificaciones push: avisan de los eventos aunque la app esté cerrada (core/push.js)
+route('GET', '/api/push/clave', 'any', (req, res) => send(res, 200, { publica: push.clavePublica() }));
+route('POST', '/api/push/suscribir', 'any', async (req, res, { user, log }) => {
+  const b = await ctx.json(req);
+  const r = push.suscribir(user.id, b.suscripcion, b.zona);
+  if (r.error) return send(res, 400, { error: r.error });
+  log('Activó notificaciones push', 'zona ' + String(b.zona || 'UTC').slice(0, 40));
+  send(res, 201, { ok: true });
+});
+route('POST', '/api/push/baja', 'any', async (req, res, { user, log }) => {
+  push.baja(user.id, (await ctx.json(req)).endpoint);
+  log('Desactivó notificaciones push');
+  send(res, 200, { ok: true });
+});
+route('POST', '/api/push/prueba', 'any', async (req, res, { user }) => send(res, 200, await push.prueba(user.id)));
 
 route('GET', '/api/me', 'any', (req, res, { user }) =>
   send(res, 200, { user, modulos: modulos.filter(m => !m.roles || m.roles.includes(user.rol)) }));
@@ -171,6 +203,7 @@ http.createServer(async (req, res) => {
   }
 }).listen(PORT, HOST, () => {
   console.log(`Agenda lista en http://localhost:${PORT} — modo ${config.modo.toUpperCase()}${config.modo === 'prueba' ? ' (datos en data-prueba/)' : ''}`);
+  push.iniciar(); // revisa cada 30 s qué avisos de eventos tocan y los envía a los dispositivos suscritos
   // Direcciones para abrirla desde otros dispositivos de la misma red (celular, tableta, otra PC)
   const redes = Object.values(os.networkInterfaces()).flat().filter(i => i.family === 'IPv4' && !i.internal);
   for (const i of redes) console.log(`  Desde otros dispositivos de tu red: http://${i.address}:${PORT}`);
