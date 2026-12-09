@@ -142,8 +142,8 @@ export default {
       if (!e.archivos.length) adj.innerHTML = '<span class="vacio">Sin archivos</span>';
       for (const a of e.archivos) {
         const img = a.mime.startsWith('image/');
-        const c = el(`<div class="a"><a href="${esc(urlArchivo(a.id))}" target="_blank" rel="noopener">
-          ${img ? `<img src="${esc(urlArchivo(a.id))}" alt="">` : '<div class="pdf">📄</div>'}${esc(a.nombre)}</a>
+        const c = el(`<div class="a"><a data-arch="${esc(a.id)}" href="${esc(urlArchivo(a.id))}" target="_blank" rel="noopener">
+          ${img ? `<img data-arch="${esc(a.id)}" src="${esc(urlArchivo(a.id))}" alt="">` : '<div class="pdf">📄</div>'}${esc(a.nombre)}</a>
           ${esEditor ? '<button class="x" title="Quitar">×</button>' : ''}</div>`);
         c.querySelector('.x')?.addEventListener('click', async () => {
           if (!confirm('¿Quitar este archivo?')) return;

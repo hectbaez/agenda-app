@@ -26,7 +26,7 @@ if (cfg.estatico) {
     fetch('datos-prueba.json').then(r => r.json()),
     fetch('modules/index.json').then(r => r.json()),
   ]);
-  mock = crearMock(semilla, modulos);
+  mock = crearMock(semilla, modulos, cfg.almacen); // cfg.almacen: datos compartidos en un .json de GitHub
 }
 
 export async function api(url, opts = {}) {
@@ -50,7 +50,7 @@ export async function api(url, opts = {}) {
 }
 
 // Subir un archivo adjunto y obtener su dirección para verlo
-async function subir(url, file) {
+export async function subir(url, file) {
   if (mock) return mock.subir(url, file);
   const r = await fetch(url.replace(/^\//, ''), { method: 'POST', body: file, headers: { 'X-Requested-With': 'agenda', 'X-Filename': encodeURIComponent(file.name) } });
   const d = await r.json().catch(() => ({}));
@@ -62,12 +62,30 @@ const urlArchivo = id => mock ? mock.urlArchivo(id) : 'api/archivos/' + encodeUR
 // ---- Aviso de modo prueba -------------------------------------------------
 if (cfg.modo === 'prueba') {
   document.body.classList.add('prueba');
-  const b = el(`<div class="banner-prueba">🧪 <b>MODO PRUEBA</b> — ${mock
-    ? 'los datos son ficticios y se guardan solo en este navegador.'
-    : 'los datos son de prueba (carpeta data-prueba/), no son los de producción.'}
-    ${mock ? '<button class="rst">Restablecer datos de prueba</button>' : ''}</div>`);
-  b.querySelector('.rst')?.addEventListener('click', () => { if (confirm('¿Borrar los cambios y volver a los datos de prueba originales?')) mock.reset(); });
+  const b = el('<div class="banner-prueba"></div>');
   document.body.prepend(b);
+  const pintarBanner = () => {
+    const st = mock?.estado();
+    let txt;
+    if (st?.remoto) txt = `☁️ datos compartidos en un archivo <a href="${esc(st.url)}" target="_blank" rel="noopener">.json de GitHub</a> (visible en todos los dispositivos). ${st.conToken ? '✔ Este dispositivo puede guardar cambios.' : 'Este dispositivo solo puede <b>ver</b>: conecta tu token para guardar.'} Las contraseñas de prueba quedan visibles en ese archivo.`;
+    else if (mock) txt = 'los datos son ficticios y se guardan solo en este navegador.';
+    else txt = 'los datos son de prueba (carpeta data-prueba/), no son los de producción.';
+    b.innerHTML = `🧪 <b>MODO PRUEBA</b> — ${txt}
+      ${st?.remoto ? `<button class="tok">${st.conToken ? 'Desconectar' : 'Conectar'}</button>` : ''}
+      ${mock && (!st.remoto || st.conToken) ? '<button class="rst">Restablecer datos de prueba</button>' : ''}`;
+    b.querySelector('.tok')?.addEventListener('click', async () => {
+      if (st.conToken) { mock.desconectar(); return pintarBanner(); }
+      const t = prompt('Pega tu token de GitHub (fine-grained, permiso «Contents: Read and write» solo sobre este repositorio).\nSe guarda únicamente en este dispositivo.');
+      if (!t) return;
+      try { await mock.conectar(t); toast('Conectado ✔ Ya puedes guardar cambios'); } catch (e) { alert(e.message); }
+      pintarBanner();
+    });
+    b.querySelector('.rst')?.addEventListener('click', async () => {
+      if (!confirm(st?.remoto ? '¿Restablecer los datos COMPARTIDOS? Se borran los cambios de todos los dispositivos y se vuelve a los datos de prueba originales.' : '¿Borrar los cambios y volver a los datos de prueba originales?')) return;
+      try { await mock.reset(); } catch (e) { alert(e.message); }
+    });
+  };
+  pintarBanner();
 }
 
 // ---- App instalable (acceso directo con aspecto de app nativa) ------------

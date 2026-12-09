@@ -1,6 +1,11 @@
 {
   "modo": "prueba",
   "estatico": true,
+  "almacen": {
+    "repo": "hectbaez/agenda-app",
+    "rama": "db",
+    "archivo": "agenda-db.json"
+  },
   "cuentas": [
     {
       "usuario": "admin",

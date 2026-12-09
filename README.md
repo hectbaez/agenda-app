@@ -32,9 +32,18 @@ El modo se define en `config.json` (`"modo": "produccion"` o `"prueba"`) y puede
 Los datos de prueba nunca tocan `data/`. Las carpetas `data/` y `data-prueba/` **no se suben a git**.
 
 ### Ver la misma data en varios dispositivos
-- **GitHub Pages:** todos los dispositivos cargan los mismos datos de `datos-prueba.json`. Lo que cada uno cambie queda **solo en ese navegador**
-  (no se comparte). Para que todos vuelvan a la data original, cambia `"version"` en `datos-prueba.json`, ejecuta `node scripts/build-pages.js`,
-  haz commit y push: cada dispositivo descarta lo suyo y recarga los datos del archivo.
+- **GitHub Pages con base de datos en un `.json` de GitHub (compartida):** los datos viven en `agenda-db.json`, en la rama **`db`** del repositorio
+  (se puede abrir y leer en github.com). Todos los dispositivos que abren la página ven lo mismo, sin hacer nada.
+  - **Ver:** no necesita nada.
+  - **Guardar cambios:** cada dispositivo pega **una vez** un token de GitHub en la franja amarilla (botón **Conectar**). Se crea en
+    GitHub → Settings → Developer settings → *Fine-grained tokens*: solo este repositorio, permiso **Contents: Read and write**, con vencimiento corto.
+    El token queda únicamente en ese dispositivo (localStorage); nunca se sube al repositorio.
+  - Cada cambio es un commit en la rama `db` (no dispara la publicación de la página). Las consultas no se registran. Los adjuntos van como archivos
+    en `archivos/` de esa misma rama (hasta 5 MB). Si dos dispositivos guardan a la vez, el segundo se reintenta sobre lo último.
+  - **Crear o restablecer** esa rama con los datos de `datos-prueba.json`: `node scripts/publicar-db.js` (usa tu sesión de `gh`; `--dry` solo muestra el JSON),
+    o el botón *Restablecer datos de prueba* de la franja (con token conectado).
+  - ⚠️ El repositorio es público: las contraseñas de prueba quedan visibles en `agenda-db.json`. Usa solo contraseñas de prueba.
+  - Si quitas `"github"` de `config.json`, la página vuelve a guardar los datos solo en el navegador de cada dispositivo.
 - **Servidor en modo prueba (datos compartidos de verdad):** inicia `iniciar-prueba.bat`; la consola muestra la dirección de red
   (`http://192.168.x.x:3000`). Cualquier celular, tableta u otra PC de la misma red entra ahí y ve y modifica la misma data (`data-prueba/`).
   Cambiar `"version"` o ejecutar `node scripts/reset-prueba.js` la deja limpia otra vez.

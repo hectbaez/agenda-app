@@ -1,1 +1,8 @@
-{ "modo": "produccion" }
+{
+  "modo": "produccion",
+  "github": {
+    "repo": "hectbaez/agenda-app",
+    "rama": "db",
+    "archivo": "agenda-db.json"
+  }
+}

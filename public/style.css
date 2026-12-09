@@ -185,3 +185,4 @@ textarea { min-height: 90px; resize: vertical; }
 header.top { padding-top: env(safe-area-inset-top); }
 main { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
 @media (display-mode: standalone) { body { overscroll-behavior-y: none; } }
+.banner-prueba a { color: #92400e; font-weight: 600; }

@@ -1,42 +1,100 @@
-// API simulada para el MODO PRUEBA ESTÁTICO (GitHub Pages): no hay servidor, así que
-// todo se guarda en el navegador (localStorage) a partir de datos-prueba.json.
+// API simulada para el MODO PRUEBA ESTÁTICO (GitHub Pages): no hay servidor, así que la "base de datos" es un archivo .json.
+//  - Con "almacen" (config.json): el archivo vive en una rama de GitHub (agenda-db.json) y lo ven todos los dispositivos.
+//    Leer no requiere nada; guardar requiere un token de GitHub que cada dispositivo pega una vez (se queda solo en ese dispositivo).
+//  - Sin "almacen": todo se guarda en el navegador (localStorage), a partir de datos-prueba.json.
 // Replica las reglas del servidor real (perfiles, permisos y bitácora). Solo para pruebas.
-const KEY = 'agenda_prueba_v1', SES = 'agenda_prueba_sesion';
+const KEY = 'agenda_prueba_v1', SES = 'agenda_prueba_sesion', TOKEN = 'agenda_gh_token';
 const PERFIL = { admin: 'Administrador', editor: 'Editor', lector: 'Solo lectura' };
 const TIPOS = { '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp' };
-const MAX_BYTES = 1.5 * 1024 * 1024; // localStorage es pequeño: en prueba los adjuntos se limitan
+const GIF_VACIO = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-class Err extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+class Err extends Error { constructor(status, msg, extra) { super(msg); this.status = status; Object.assign(this, extra); } }
 
-export function crearMock(semilla, modulos) {
-  let db;
-  const guardar = () => {
-    try { localStorage.setItem(KEY, JSON.stringify(db)); }
-    catch { throw new Err(413, 'Se llenó el almacenamiento del navegador. Restablece los datos de prueba.'); }
-  };
-  function sembrar() {
-    db = {
+// base64 <-> bytes / texto UTF-8
+const aB64 = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
+const deB64 = b64 => Uint8Array.from(atob(b64.replace(/\s/g, '')), c => c.charCodeAt(0));
+
+export function crearMock(semilla, modulos, almacen) {
+  const remoto = !!almacen;
+  const MAX_BYTES = remoto ? 5 * 1024 * 1024 : 1.5 * 1024 * 1024; // en el navegador solo cabe poco; en GitHub, algo más
+  const MAX_BITACORA = remoto ? 500 : 2000;
+  let db = null, sha = null, ultimo = 0, sucio = false, ultimaAccion = 'cambio';
+  const tras = []; // tareas que se ejecutan solo si el guardado tuvo éxito
+
+  const token = () => localStorage.getItem(TOKEN) || '';
+  const API = remoto ? (almacen.api || 'https://api.github.com') : '';
+  const ruta = p => `${API}/repos/${almacen.repo}/contents/${p}`;
+  const cab = (extra = {}) => ({ Accept: 'application/vnd.github+json', ...(token() ? { Authorization: 'Bearer ' + token() } : {}), ...extra });
+
+  function semillaDb() {
+    return {
+      version: semilla.version,
       usuarios: semilla.usuarios.map(u => ({ id: uid(), ...u })),
       eventos: semilla.eventos.map(({ dia, ...e }) => {
         const d = new Date(); d.setDate(d.getDate() + dia);
         return { id: uid(), hora: '', lugar: '', descripcion: '', ...e, fecha: ymd(d), archivos: [] };
       }),
-      bitacora: [], archivos: {}, ips: [], version: semilla.version,
+      bitacora: [], ips: [], archivos: {},
     };
-    guardar();
   }
-  try { db = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  // Si cambió la versión de datos-prueba.json, este dispositivo descarta lo guardado y vuelve a los datos del archivo
-  if (!db || db.version !== semilla.version) sembrar();
 
+  // ---- Almacenamiento ----
+  if (!remoto) {
+    try { db = JSON.parse(localStorage.getItem(KEY)); } catch {}
+    // Si cambió la versión de datos-prueba.json, este dispositivo descarta lo guardado y vuelve a los datos del archivo
+    if (!db || db.version !== semilla.version) { db = semillaDb(); localStorage.setItem(KEY, JSON.stringify(db)); }
+  }
+
+  async function refrescar(forzar) {
+    if (!remoto || (!forzar && db && Date.now() - ultimo < 2500)) return;
+    let r;
+    try { r = await fetch(`${ruta(almacen.archivo)}?ref=${almacen.rama}`, { headers: cab(), cache: 'no-cache' }); }
+    catch { throw new Err(503, 'No hay conexión con GitHub'); }
+    if (r.status === 404) { db = semillaDb(); sha = null; ultimo = Date.now(); return; } // aún no existe: se crea al primer guardado
+    if (!r.ok) throw new Err(r.status, `No se pudieron leer los datos compartidos de GitHub (${r.status})`);
+    const j = await r.json();
+    let texto;
+    if (j.content) texto = new TextDecoder().decode(deB64(j.content));
+    else texto = await (await fetch(`${ruta(almacen.archivo)}?ref=${almacen.rama}`, { headers: cab({ Accept: 'application/vnd.github.raw+json' }), cache: 'no-cache' })).text();
+    db = JSON.parse(texto); sha = j.sha; ultimo = Date.now();
+    db.ips ||= []; db.bitacora ||= [];
+  }
+
+  async function putGithub(rutaArchivo, bytes, mensaje, shaActual) {
+    if (!token()) throw new Err(403, 'Este dispositivo no puede guardar cambios: toca «Conectar» en la franja amarilla de arriba y pega tu token de GitHub.');
+    let r;
+    try {
+      r = await fetch(ruta(rutaArchivo), { method: 'PUT', headers: cab({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ message: mensaje, content: aB64(bytes), branch: almacen.rama, ...(shaActual ? { sha: shaActual } : {}) }) });
+    } catch { throw new Err(503, 'No hay conexión con GitHub'); }
+    if (r.status === 409 || r.status === 422) throw new Err(r.status, 'Los datos cambiaron en otro dispositivo', { conflicto: true });
+    if (r.status === 401) throw new Err(401, 'El token de GitHub no es válido o venció. Desconéctalo y vuelve a conectar.', { token: true });
+    if (!r.ok) throw new Err(r.status, `GitHub rechazó el guardado (${r.status}). ¿El token tiene permiso de escritura sobre el repositorio?`);
+    return (await r.json()).content.sha;
+  }
+
+  async function persistir() {
+    if (db.bitacora.length > MAX_BITACORA) db.bitacora.splice(0, db.bitacora.length - MAX_BITACORA);
+    if (!remoto) {
+      try { localStorage.setItem(KEY, JSON.stringify(db)); }
+      catch { throw new Err(413, 'Se llenó el almacenamiento del navegador. Restablece los datos de prueba.'); }
+      return;
+    }
+    sha = await putGithub(almacen.archivo, new TextEncoder().encode(JSON.stringify(db, null, 2)), 'Agenda: ' + ultimaAccion, sha);
+    ultimo = Date.now();
+  }
+
+  // ---- Utilidades ----
   const pub = u => ({ id: u.id, nombre: u.nombre, usuario: u.usuario, rol: u.rol });
   const yo = () => db.usuarios.find(u => u.id === sessionStorage.getItem(SES));
   const log = (user, accion, detalle = '') => {
     db.bitacora.push({ t: new Date().toISOString(), usuario: user?.usuario || '-', nombre: user?.nombre || '', rol: user?.rol || '', ip: 'navegador', accion, detalle: String(detalle).slice(0, 500) });
-    if (db.bitacora.length > 2000) db.bitacora.splice(0, db.bitacora.length - 2000);
-    guardar();
+    ultimaAccion = accion + (detalle ? ' · ' + String(detalle).slice(0, 60) : ''); sucio = true;
   };
+  // Consultas: en GitHub no se anotan (cada anotación sería un commit)
+  const logLeer = (user, accion, detalle) => { if (!remoto) log(user, accion, detalle); };
+  const marcar = () => { sucio = true; };
   const resumen = e => `"${e.titulo}" (${e.fecha}${e.hora ? ' ' + e.hora : ''})`;
   const txt = (v, max) => String(v ?? '').trim().slice(0, max);
   const admins = () => db.usuarios.filter(u => u.rol === 'admin').length;
@@ -50,16 +108,28 @@ export function crearMock(semilla, modulos) {
   }
   const evento = id => { const e = db.eventos.find(x => x.id === id); if (!e) throw new Err(404, 'Evento no encontrado'); return e; };
 
+  // Archivos adjuntos: en GitHub son archivos aparte (archivos/<id>) en la misma rama; en local, dentro del JSON del navegador
+  const subidos = new WeakMap(); // File -> metadatos (evita volver a subirlo si se reintenta por un conflicto)
+  const borrarRemoto = async id => {
+    try {
+      const m = await fetch(`${ruta('archivos/' + id)}?ref=${almacen.rama}`, { headers: cab(), cache: 'no-cache' });
+      if (!m.ok) return;
+      await fetch(ruta('archivos/' + id), { method: 'DELETE', headers: cab({ 'Content-Type': 'application/json' }), body: JSON.stringify({ message: 'Agenda: borra archivo ' + id, sha: (await m.json()).sha, branch: almacen.rama }) });
+    } catch {}
+  };
+  const quitarArchivo = id => { if (remoto) tras.push(() => borrarRemoto(id)); else delete db.archivos[id]; };
+
   // ---- Rutas (mismo contrato que el servidor real) ----
   const rutas = [];
   const R = (m, p, roles, fn) => rutas.push({ m, roles, fn, keys: [...p.matchAll(/:(\w+)/g)].map(x => x[1]), rx: new RegExp('^' + p.replace(/:(\w+)/g, '([^/]+)') + '$') });
+  const BLANDAS = new Set(['POST /api/login', 'POST /api/logout']); // si no se pueden guardar (sin token), no fallan
 
   R('POST', '/api/login', undefined, ({ body }) => {
     const usuario = String(body.usuario ?? '').trim().toLowerCase();
     const u = db.usuarios.find(x => x.usuario === usuario);
     if (!u || u.clave !== String(body.clave ?? '')) {
       log({ usuario: usuario.slice(0, 40) }, 'Inicio de sesión fallido', 'Usuario o contraseña incorrectos');
-      throw new Err(401, 'Usuario o contraseña incorrectos');
+      throw new Err(401, 'Usuario o contraseña incorrectos', { guardar: true });
     }
     sessionStorage.setItem(SES, u.id);
     log(u, 'Inicio de sesión');
@@ -69,7 +139,7 @@ export function crearMock(semilla, modulos) {
   R('GET', '/api/me', 'any', ({ user }) => ({ user: pub(user), modulos: modulos.filter(m => !m.roles || m.roles.includes(user.rol)) }));
 
   R('GET', '/api/eventos', 'any', ({ user }) => {
-    log(user, 'Consultó la agenda');
+    logLeer(user, 'Consultó la agenda');
     return [...db.eventos].sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
   });
   R('POST', '/api/eventos', 'editor', ({ body, user }) => {
@@ -86,7 +156,7 @@ export function crearMock(semilla, modulos) {
   });
   R('DELETE', '/api/eventos/:id', 'editor', ({ params, user }) => {
     const ev = evento(params.id);
-    ev.archivos.forEach(a => delete db.archivos[a.id]);
+    ev.archivos.forEach(a => quitarArchivo(a.id));
     db.eventos.splice(db.eventos.indexOf(ev), 1);
     log(user, 'Eliminó evento', `${resumen(ev)} con ${ev.archivos.length} archivo(s)`);
     return { ok: true };
@@ -95,18 +165,22 @@ export function crearMock(semilla, modulos) {
     const ev = evento(params.id), f = body.file;
     const ext = (/\.[^.]+$/.exec(f.name) || [''])[0].toLowerCase();
     if (!TIPOS[ext]) throw new Err(400, 'Solo se permiten PDF e imágenes (png, jpg, gif, webp)');
-    if (f.size > MAX_BYTES) throw new Err(413, 'En modo prueba el archivo puede pesar hasta 1.5 MB');
-    const url = await new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = mal; r.readAsDataURL(f); });
-    const a = { id: uid() + ext, nombre: f.name.slice(0, 120), mime: TIPOS[ext] };
-    db.archivos[a.id] = url; ev.archivos.push(a);
-    try { log(user, 'Adjuntó archivo', `${a.nombre} → ${resumen(ev)}`); }
-    catch (e) { delete db.archivos[a.id]; ev.archivos.pop(); throw e; }
+    if (f.size > MAX_BYTES) throw new Err(413, `En modo prueba el archivo puede pesar hasta ${MAX_BYTES / 1024 / 1024} MB`);
+    let a = subidos.get(f);
+    if (!a) {
+      a = { id: uid() + ext, nombre: f.name.slice(0, 120), mime: TIPOS[ext] };
+      if (remoto) await putGithub('archivos/' + a.id, new Uint8Array(await f.arrayBuffer()), 'Agenda: adjunta ' + a.nombre);
+      else db.archivos[a.id] = await new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = mal; r.readAsDataURL(f); });
+      subidos.set(f, a);
+    }
+    ev.archivos.push({ ...a });
+    log(user, 'Adjuntó archivo', `${a.nombre} → ${resumen(ev)}`);
     return a;
   });
   R('DELETE', '/api/eventos/:id/archivos/:aid', 'editor', ({ params, user }) => {
     const ev = evento(params.id), i = ev.archivos.findIndex(a => a.id === params.aid);
     if (i < 0) throw new Err(404, 'Archivo no encontrado');
-    const [q] = ev.archivos.splice(i, 1); delete db.archivos[q.id];
+    const [q] = ev.archivos.splice(i, 1); quitarArchivo(q.id);
     log(user, 'Quitó archivo', `${q.nombre} de ${resumen(ev)}`);
     return { ok: true };
   });
@@ -152,9 +226,8 @@ export function crearMock(semilla, modulos) {
 
   // Bloqueo de IP: en la versión web es solo una simulación (no hay IP de cliente ni servidor que bloquee)
   const ipValida = s => (/^(\d{1,3}\.){3}\d{1,3}(\/(8|9|[12]\d|3[0-2]))?$/.test(s) && s.split('/')[0].split('.').every(n => +n <= 255)) || (/^[0-9a-f:]{3,39}$/.test(s) && s.includes(':'));
-  R('GET', '/api/ips', 'admin', () => { db.ips ||= []; return { mia: 'navegador (simulado)', lista: db.ips }; });
+  R('GET', '/api/ips', 'admin', () => ({ mia: 'navegador (simulado)', lista: db.ips }));
   R('POST', '/api/ips', 'admin', ({ body: b, user }) => {
-    db.ips ||= [];
     const regla = String(b.ip ?? '').trim().toLowerCase(), motivo = txt(b.motivo, 200);
     if (!ipValida(regla)) throw new Err(400, 'Escribe una IP válida (ej. 203.0.113.5) o un rango IPv4 (ej. 203.0.113.0/24, mínimo /8)');
     if (db.ips.some(r => r.ip === regla)) throw new Err(400, 'Esa IP ya está bloqueada');
@@ -163,7 +236,6 @@ export function crearMock(semilla, modulos) {
     return r;
   });
   R('DELETE', '/api/ips/:id', 'admin', ({ params, user }) => {
-    db.ips ||= [];
     const i = db.ips.findIndex(r => r.id === params.id); if (i < 0) throw new Err(404, 'Regla no encontrada');
     const [r] = db.ips.splice(i, 1); log(user, 'Desbloqueó IP', r.ip);
     return { ok: true };
@@ -180,34 +252,98 @@ export function crearMock(semilla, modulos) {
   });
 
   // ---- Interfaz usada por app.js ----
+  const clon = o => JSON.parse(JSON.stringify(o ?? {}));
+
   async function api(url, opts = {}) {
     const u = new URL(String(url).replace(/^\//, ''), 'http://x/');
-    const metodo = opts.method || 'GET', user = yo();
+    const metodo = opts.method || 'GET';
     const r = rutas.find(x => x.m === metodo && x.rx.test(u.pathname));
     if (!r) throw new Err(404, 'No existe');
-    if (r.roles && !user) throw new Err(401, 'Inicia sesión');
-    const ok = !r.roles || r.roles === 'any' || (r.roles === 'editor' && ['editor', 'admin'].includes(user.rol)) || (r.roles === 'admin' && user.rol === 'admin');
-    if (!ok) { log(user, 'Acceso denegado', metodo + ' ' + u.pathname); throw new Err(403, 'No tienes permiso para hacer esto'); }
-    const m = r.rx.exec(u.pathname), params = {};
-    r.keys.forEach((k, i) => params[k] = m[i + 1]);
-    const out = await r.fn({ params, query: u.searchParams, body: opts.json || opts.body || {}, user });
-    return JSON.parse(JSON.stringify(out ?? {}));
+    const blando = BLANDAS.has(metodo + ' ' + u.pathname);
+    await refrescar(); // siempre se trabaja con la última versión del archivo
+    for (let intento = 0; ; intento++) {
+      const user = yo();
+      if (r.roles && !user) throw new Err(401, 'Inicia sesión');
+      const ok = !r.roles || r.roles === 'any' || (r.roles === 'editor' && ['editor', 'admin'].includes(user.rol)) || (r.roles === 'admin' && user.rol === 'admin');
+      sucio = false; tras.length = 0;
+      if (!ok) {
+        log(user, 'Acceso denegado', metodo + ' ' + u.pathname);
+        try { await persistir(); } catch {}
+        throw new Err(403, 'No tienes permiso para hacer esto');
+      }
+      const m = r.rx.exec(u.pathname), params = {};
+      r.keys.forEach((k, i) => params[k] = m[i + 1]);
+      let salida, fallo = null;
+      try { salida = await r.fn({ params, query: u.searchParams, body: opts.json || opts.body || {}, user }); }
+      catch (e) { fallo = e; }
+      if (sucio) { // hay algo que guardar (el cambio y/o su anotación en la bitácora)
+        try { await persistir(); const t = tras.splice(0); t.forEach(f => f()); }
+        catch (e) {
+          if (remoto) await refrescar(true).catch(() => {}); // descarta lo que no se pudo guardar
+          if (e.conflicto && intento < 2) continue;         // otro dispositivo guardó antes: se reintenta sobre lo último
+          if (!blando && !fallo) throw e;
+        }
+      }
+      if (fallo) throw fallo;
+      return clon(salida);
+    }
   }
 
   const blobs = new Map();
   function urlArchivo(id) {
-    if (!db.archivos[id]) return '#';
-    const a = db.eventos.flatMap(e => e.archivos.map(x => [e, x])).find(([, x]) => x.id === id);
-    if (a) log(yo(), 'Vio archivo', `${a[1].nombre} (${resumen(a[0])})`);
-    if (!blobs.has(id)) {
-      const [cab, b64] = db.archivos[id].split(','), bin = atob(b64), bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      blobs.set(id, URL.createObjectURL(new Blob([bytes], { type: /data:(.*?);/.exec(cab)[1] })));
+    if (blobs.has(id)) return blobs.get(id);
+    const ext = (/\.[^.]+$/.exec(id) || [''])[0].toLowerCase();
+    if (!remoto) {
+      if (!db.archivos[id]) return '#';
+      const a = db.eventos.flatMap(e => e.archivos.map(x => [e, x])).find(([, x]) => x.id === id);
+      if (a) logLeer(yo(), 'Vio archivo', `${a[1].nombre} (${resumen(a[0])})`);
+      const [cab0, b64] = db.archivos[id].split(',');
+      blobs.set(id, URL.createObjectURL(new Blob([deB64(b64)], { type: /data:(.*?);/.exec(cab0)[1] })));
+      return blobs.get(id);
     }
-    return blobs.get(id);
+    // GitHub: se descarga aparte y se pone en su lugar cuando llega
+    if (!urlArchivo.pendientes) urlArchivo.pendientes = new Set();
+    if (!urlArchivo.pendientes.has(id)) {
+      urlArchivo.pendientes.add(id);
+      fetch(`${ruta('archivos/' + id)}?ref=${almacen.rama}`, { headers: cab({ Accept: 'application/vnd.github.raw+json' }), cache: 'force-cache' })
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+        .then(b => {
+          const url = URL.createObjectURL(new Blob([b], { type: TIPOS[ext] || b.type }));
+          blobs.set(id, url);
+          document.querySelectorAll('[data-arch]').forEach(el => {
+            if (el.dataset.arch !== id) return;
+            if (el.tagName === 'IMG') el.src = url; else el.href = url;
+          });
+        }).catch(() => urlArchivo.pendientes.delete(id));
+    }
+    return GIF_VACIO;
   }
 
   const subir = (url, file) => api(url, { method: 'POST', json: { file } });
-  const reset = () => { localStorage.removeItem(KEY); sessionStorage.removeItem(SES); location.reload(); };
-  return { api, subir, urlArchivo, reset };
+
+  // ---- Estado y conexión con GitHub (para la franja de arriba) ----
+  const estado = () => ({
+    remoto, conToken: !!token(),
+    url: remoto ? `https://github.com/${almacen.repo}/blob/${almacen.rama}/${almacen.archivo}` : '',
+  });
+  async function conectar(t) {
+    t = String(t || '').trim();
+    if (!t) throw new Err(400, 'No pegaste ningún token');
+    const r = await fetch(`${API}/repos/${almacen.repo}`, { headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + t }, cache: 'no-store' });
+    if (r.status === 401) throw new Err(401, 'GitHub no aceptó ese token (inválido o vencido).');
+    if (!r.ok) throw new Err(r.status, 'No se pudo comprobar el token (' + r.status + ').');
+    if (!(await r.json()).permissions?.push) throw new Err(403, 'El token es válido pero no tiene permiso de escritura (Contents: Read and write) sobre este repositorio.');
+    localStorage.setItem(TOKEN, t);
+  }
+  const desconectar = () => localStorage.removeItem(TOKEN);
+
+  async function reset() {
+    if (!remoto) { localStorage.removeItem(KEY); sessionStorage.removeItem(SES); location.reload(); return; }
+    await refrescar(true);
+    db = semillaDb(); db.bitacora = [];
+    ultimaAccion = 'restablece los datos de prueba';
+    await persistir();
+    sessionStorage.removeItem(SES); location.reload();
+  }
+  return { api, subir, urlArchivo, reset, estado, conectar, desconectar };
 }
