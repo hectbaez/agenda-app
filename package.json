@@ -1,0 +1,12 @@
+{
+  "name": "agenda-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Agenda de eventos con adjuntos, perfiles y bitácora. Sin dependencias.",
+  "scripts": {
+    "start": "node server.js",
+    "prueba": "node -e \"process.env.AGENDA_MODO='prueba';require('./server.js')\"",
+    "build:pages": "node scripts/build-pages.js"
+  },
+  "engines": { "node": ">=18" }
+}

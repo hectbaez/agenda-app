@@ -1,0 +1,19 @@
+{
+  "_nota": "Datos ficticios para el modo prueba. 'dia' = desplazamiento respecto a hoy (0 hoy, 1 mañana, -2 hace dos días). Edita este archivo y reinicia/restablece para cambiar la data de prueba.",
+  "usuarios": [
+    { "nombre": "Administrador de prueba", "usuario": "admin", "clave": "admin", "rol": "admin" },
+    { "nombre": "Editor de prueba", "usuario": "editor", "clave": "editor", "rol": "editor" },
+    { "nombre": "Lector de prueba", "usuario": "lector", "clave": "lector", "rol": "lector" }
+  ],
+  "eventos": [
+    { "dia": -3, "titulo": "Cierre de mes (evento pasado)", "hora": "17:00", "lugar": "Oficina" },
+    { "dia": 0, "titulo": "Reunión de equipo", "hora": "10:00", "lugar": "Sala 2", "descripcion": "Revisar avances de la semana y pendientes." },
+    { "dia": 0, "titulo": "Cita médica", "hora": "16:30", "lugar": "Clínica Central" },
+    { "dia": 1, "titulo": "Entrega de informe", "hora": "09:00", "descripcion": "Adjuntar el PDF del informe final." },
+    { "dia": 1, "titulo": "Llamada con proveedor", "hora": "14:00", "lugar": "Teléfono" },
+    { "dia": 3, "titulo": "Capacitación", "hora": "08:30", "lugar": "Auditorio" },
+    { "dia": 6, "titulo": "Cumpleaños de Ana", "lugar": "Casa de Ana" },
+    { "dia": 10, "titulo": "Revisión mensual", "hora": "11:00", "lugar": "Sala 1" },
+    { "dia": 24, "titulo": "Evento de fin de mes", "hora": "15:00", "lugar": "Sala 3" }
+  ]
+}

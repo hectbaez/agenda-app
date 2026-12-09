@@ -1,0 +1,26 @@
+[
+  {
+    "titulo": "Agenda",
+    "icono": "📅",
+    "orden": 1,
+    "id": "eventos"
+  },
+  {
+    "titulo": "Usuarios",
+    "icono": "👥",
+    "orden": 90,
+    "roles": [
+      "admin"
+    ],
+    "id": "usuarios"
+  },
+  {
+    "titulo": "Bitácora",
+    "icono": "📋",
+    "orden": 95,
+    "roles": [
+      "admin"
+    ],
+    "id": "bitacora"
+  }
+]

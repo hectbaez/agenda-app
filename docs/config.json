@@ -1,0 +1,21 @@
+{
+  "modo": "prueba",
+  "estatico": true,
+  "cuentas": [
+    {
+      "usuario": "admin",
+      "clave": "admin",
+      "rol": "admin"
+    },
+    {
+      "usuario": "editor",
+      "clave": "editor",
+      "rol": "editor"
+    },
+    {
+      "usuario": "lector",
+      "clave": "lector",
+      "rol": "lector"
+    }
+  ]
+}

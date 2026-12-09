@@ -1,0 +1,5 @@
+# Datos reales y de prueba del servidor (contienen usuarios, contraseñas cifradas, eventos y archivos)
+data/
+data-prueba/
+node_modules/
+*.log
