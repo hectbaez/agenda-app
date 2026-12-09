@@ -1,5 +1,6 @@
 {
-  "_nota": "Datos ficticios para el modo prueba. 'dia' = desplazamiento respecto a hoy (0 hoy, 1 mañana, -2 hace dos días). Edita este archivo y reinicia/restablece para cambiar la data de prueba.",
+  "_nota": "Datos ficticios para el modo prueba: es la ÚNICA fuente de la data de prueba. 'dia' = desplazamiento respecto a hoy (0 hoy, 1 mañana, -2 hace dos días). Para que todos los dispositivos vuelvan a estos datos (descartando lo que hayan cambiado), edita lo que necesites y CAMBIA 'version'.",
+  "version": "2026-12-09-1",
   "usuarios": [
     { "nombre": "Administrador de prueba", "usuario": "admin", "clave": "admin", "rol": "admin" },
     { "nombre": "Editor de prueba", "usuario": "editor", "clave": "editor", "rol": "editor" },

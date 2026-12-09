@@ -31,6 +31,14 @@ Sin dependencias: solo necesita [Node.js](https://nodejs.org) 18 o superior.
 El modo se define en `config.json` (`"modo": "produccion"` o `"prueba"`) y puede forzarse con la variable `AGENDA_MODO`.
 Los datos de prueba nunca tocan `data/`. Las carpetas `data/` y `data-prueba/` **no se suben a git**.
 
+### Ver la misma data en varios dispositivos
+- **GitHub Pages:** todos los dispositivos cargan los mismos datos de `datos-prueba.json`. Lo que cada uno cambie queda **solo en ese navegador**
+  (no se comparte). Para que todos vuelvan a la data original, cambia `"version"` en `datos-prueba.json`, ejecuta `node scripts/build-pages.js`,
+  haz commit y push: cada dispositivo descarta lo suyo y recarga los datos del archivo.
+- **Servidor en modo prueba (datos compartidos de verdad):** inicia `iniciar-prueba.bat`; la consola muestra la dirección de red
+  (`http://192.168.x.x:3000`). Cualquier celular, tableta u otra PC de la misma red entra ahí y ve y modifica la misma data (`data-prueba/`).
+  Cambiar `"version"` o ejecutar `node scripts/reset-prueba.js` la deja limpia otra vez.
+
 ### Datos de prueba
 Se editan en [`datos-prueba.json`](datos-prueba.json): usuarios (`admin/admin`, `editor/editor`, `lector/lector`) y eventos.
 En los eventos, `dia` es un desplazamiento respecto a hoy (0 = hoy, 1 = mañana), así que siempre hay eventos de hoy y de mañana.

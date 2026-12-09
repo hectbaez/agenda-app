@@ -6,7 +6,10 @@
   "scripts": {
     "start": "node server.js",
     "prueba": "node -e \"process.env.AGENDA_MODO='prueba';require('./server.js')\"",
-    "build:pages": "node scripts/build-pages.js"
+    "build:pages": "node scripts/build-pages.js",
+    "reset:prueba": "node scripts/reset-prueba.js"
   },
-  "engines": { "node": ">=18" }
+  "engines": {
+    "node": ">=18"
+  }
 }

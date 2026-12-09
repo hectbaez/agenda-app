@@ -8,6 +8,19 @@ const datos = config.modo === 'prueba'
   ? JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'datos-prueba.json'), 'utf8'))
   : null;
 
+// Si cambia "version" en datos-prueba.json, se borra TODO data-prueba/ y se vuelve a sembrar (nunca toca data/)
+if (datos) {
+  const store = require('./store');
+  const vf = path.join(store.DATA, 'seed-version.txt');
+  let actual = '';
+  try { actual = fs.readFileSync(vf, 'utf8').trim(); } catch {}
+  if (actual !== String(datos.version || '')) {
+    for (const f of fs.readdirSync(store.DATA)) fs.rmSync(path.join(store.DATA, f), { recursive: true, force: true });
+    fs.mkdirSync(path.join(store.DATA, 'uploads'), { recursive: true });
+    fs.writeFileSync(vf, String(datos.version || ''));
+  }
+}
+
 const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 module.exports = {

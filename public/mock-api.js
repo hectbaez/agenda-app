@@ -22,12 +22,13 @@ export function crearMock(semilla, modulos) {
         const d = new Date(); d.setDate(d.getDate() + dia);
         return { id: uid(), hora: '', lugar: '', descripcion: '', ...e, fecha: ymd(d), archivos: [] };
       }),
-      bitacora: [], archivos: {},
+      bitacora: [], archivos: {}, ips: [], version: semilla.version,
     };
     guardar();
   }
   try { db = JSON.parse(localStorage.getItem(KEY)); } catch {}
-  if (!db) sembrar();
+  // Si cambió la versión de datos-prueba.json, este dispositivo descarta lo guardado y vuelve a los datos del archivo
+  if (!db || db.version !== semilla.version) sembrar();
 
   const pub = u => ({ id: u.id, nombre: u.nombre, usuario: u.usuario, rol: u.rol });
   const yo = () => db.usuarios.find(u => u.id === sessionStorage.getItem(SES));

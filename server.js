@@ -1,6 +1,7 @@
 // Agenda — servidor núcleo. Sin dependencias: solo Node.js.
 // Cada carpeta en /modules se carga sola (ver modules/README.md).
 const http = require('http');
+const os = require('os');
 const fs = require('fs');
 const path = require('path');
 const store = require('./core/store');
@@ -156,4 +157,9 @@ http.createServer(async (req, res) => {
     send(res, e.status || 500, { error: e.status ? e.message : 'Error interno' });
     if (!e.status) console.error(e);
   }
-}).listen(PORT, HOST, () => console.log(`Agenda lista en http://localhost:${PORT} — modo ${config.modo.toUpperCase()}${config.modo === 'prueba' ? ' (datos en data-prueba/)' : ''}`));
+}).listen(PORT, HOST, () => {
+  console.log(`Agenda lista en http://localhost:${PORT} — modo ${config.modo.toUpperCase()}${config.modo === 'prueba' ? ' (datos en data-prueba/)' : ''}`);
+  // Direcciones para abrirla desde otros dispositivos de la misma red (celular, tableta, otra PC)
+  const redes = Object.values(os.networkInterfaces()).flat().filter(i => i.family === 'IPv4' && !i.internal);
+  for (const i of redes) console.log(`  Desde otros dispositivos de tu red: http://${i.address}:${PORT}`);
+});
