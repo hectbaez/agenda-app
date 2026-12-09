@@ -65,7 +65,7 @@ module.exports = ({ route, send, json, raw, store }) => {
     const i = eventos.findIndex(e => e.id === params.id);
     if (i < 0) return send(res, 404, { error: 'Evento no encontrado' });
     const borrado = eventos[i];
-    for (const a of borrado.archivos) fs.rm(path.join(store.UPLOADS, a.id), () => {});
+    for (const a of borrado.archivos) store.borrarArchivo(a.id);
     eventos.splice(i, 1); guardar();
     log('Eliminó evento', `${resumen(borrado)} con ${borrado.archivos.length} archivo(s)`);
     send(res, 200, { ok: true });
@@ -82,7 +82,7 @@ module.exports = ({ route, send, json, raw, store }) => {
     const data = await raw(req, MAX_MB * 1024 * 1024);
     if (!data.length || !tipo[1](data)) return send(res, 400, { error: 'El archivo no parece ser un ' + ext.slice(1).toUpperCase() + ' válido' });
     const id = crypto.randomUUID() + ext;
-    fs.writeFileSync(path.join(store.UPLOADS, id), data);
+    await store.guardarArchivo(id, data);
     const a = { id, nombre, mime: tipo[0] };
     ev.archivos.push(a); guardar();
     log('Adjuntó archivo', `${nombre} → ${resumen(ev)}`);
@@ -93,25 +93,24 @@ module.exports = ({ route, send, json, raw, store }) => {
     const ev = find(params.id);
     const i = ev ? ev.archivos.findIndex(a => a.id === params.aid) : -1;
     if (i < 0) return send(res, 404, { error: 'Archivo no encontrado' });
-    fs.rm(path.join(store.UPLOADS, params.aid), () => {});
+    store.borrarArchivo(params.aid);
     const [quitado] = ev.archivos.splice(i, 1); guardar();
     log('Quitó archivo', `${quitado.nombre} de ${resumen(ev)}`);
     send(res, 200, { ok: true });
   });
 
   // Ver / descargar adjunto (cualquier usuario con sesión)
-  route('GET', '/api/archivos/:aid', 'any', (req, res, { params, log }) => {
+  route('GET', '/api/archivos/:aid', 'any', async (req, res, { params, log }) => {
     let a, dueno;
     for (const e of eventos) { const x = e.archivos.find(y => y.id === params.aid); if (x) { a = x; dueno = e; } }
     if (!a) return send(res, 404, { error: 'Archivo no encontrado' });
-    fs.readFile(path.join(store.UPLOADS, a.id), (err, data) => {
-      if (err) return send(res, 404, { error: 'Archivo no encontrado' });
-      log('Vio archivo', `${a.nombre} (${resumen(dueno)})`);
-      send(res, 200, data, {
-        'Content-Type': a.mime,
-        'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(a.nombre)}`,
-        'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
-      });
+    const data = await store.leerArchivo(a.id);
+    if (!data) return send(res, 404, { error: 'Archivo no encontrado' });
+    log('Vio archivo', `${a.nombre} (${resumen(dueno)})`);
+    send(res, 200, data, {
+      'Content-Type': a.mime,
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(a.nombre)}`,
+      'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:",
     });
   });
 };

@@ -3,3 +3,4 @@ data/
 data-prueba/
 node_modules/
 *.log
+.azure-estado.json

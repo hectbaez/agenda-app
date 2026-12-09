@@ -65,6 +65,14 @@ git add -A && git commit -m "Actualiza modo prueba" && git push
 ```
 GitHub Pages publica la carpeta `/docs` de la rama `main`.
 
+## SQL Server / Azure
+Con la variable `AGENDA_SQL` (cadena de conexión de SQL Server o Azure SQL) la app guarda en la base en vez de en `data/`:
+- Tablas que crea sola al arrancar: `dbo.registros` (usuarios, eventos y reglas de IP, una fila por registro), `dbo.bitacora` (una fila por acción) y `dbo.adjuntos` (PDF e imágenes).
+- Los datos se leen una vez al arrancar y cada cambio se escribe a la base; por eso debe haber **una sola instancia** de la app (no escalar a varias).
+- `AGENDA_ADMIN_CLAVE` define la contraseña del usuario `admin` cuando la base está vacía (si no, es `1234`). `AGENDA_PROXY=1` detrás de Azure.
+- Despliegue en Azure (App Service Linux + Azure SQL): `.\scripts\desplegar-azure.ps1 -Nombre mi-agenda` (requiere `az login`). Para actualizar el código: agregar `-SoloCodigo`.
+- Sin `AGENDA_SQL` la app sigue funcionando con archivos JSON, sin dependencias.
+
 ## Checklist antes del pase a producción
 - [ ] Probar cada perfil (admin, editor, lector) y confirmar qué ve y qué puede hacer.
 - [ ] Crear, editar y eliminar eventos; adjuntar PDF e imagen y abrirlos.

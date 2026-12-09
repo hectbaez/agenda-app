@@ -138,6 +138,16 @@ export function crearMock(semilla, modulos, almacen) {
   R('POST', '/api/logout', undefined, ({ user }) => { if (user) log(user, 'Cierre de sesión'); sessionStorage.removeItem(SES); return { ok: true }; });
   R('GET', '/api/me', 'any', ({ user }) => ({ user: pub(user), modulos: modulos.filter(m => !m.roles || m.roles.includes(user.rol)) }));
 
+  R('POST', '/api/clave', 'any', ({ body, user }) => {
+    const u = db.usuarios.find(x => x.id === user.id), nueva = String(body.nueva ?? '');
+    if (!u || u.clave !== String(body.actual ?? '')) throw new Err(400, 'La contraseña actual no es correcta');
+    if (nueva.length < 3) throw new Err(400, 'La contraseña nueva debe tener al menos 3 caracteres');
+    if (nueva === u.clave) throw new Err(400, 'La contraseña nueva debe ser distinta de la actual');
+    u.clave = nueva; delete u.cambiarClave;
+    log(u, 'Cambió su contraseña');
+    return { user: pub(u) };
+  });
+
   R('GET', '/api/eventos', 'any', ({ user }) => {
     logLeer(user, 'Consultó la agenda');
     return [...db.eventos].sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));

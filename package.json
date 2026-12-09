@@ -9,6 +9,9 @@
     "build:pages": "node scripts/build-pages.js",
     "reset:prueba": "node scripts/reset-prueba.js"
   },
+  "dependencies": {
+    "mssql": "^12.0.0"
+  },
   "engines": {
     "node": ">=18"
   }

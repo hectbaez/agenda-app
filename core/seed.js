@@ -4,7 +4,7 @@ const path = require('path');
 const crypto = require('crypto');
 const config = require('./config');
 
-const datos = config.modo === 'prueba'
+const datos = config.modo === 'prueba' && !require('./store').usaSQL // los datos de prueba solo se siembran en modo archivos
   ? JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'datos-prueba.json'), 'utf8'))
   : null;
 

@@ -17,10 +17,12 @@ function log(user, req, accion, detalle = '') {
     accion,
     detalle: String(detalle).slice(0, 500),
   };
+  if (store.usaSQL) return store.bitacoraAdd(e); // SQL Server: tabla dbo.bitacora
   try { fs.appendFileSync(FILE, JSON.stringify(e) + '\n'); } catch (err) { console.error('Bitácora:', err.message); }
 }
 
 function leer() {
+  if (store.usaSQL) return store.bitacoraMem;
   let txt = '';
   try { txt = fs.readFileSync(FILE, 'utf8'); } catch { return []; }
   const out = [];

@@ -2,7 +2,8 @@
 const net = require('net');
 const config = require('./config');
 
-const limpiar = a => String(a || '').trim().toLowerCase().replace(/^::ffff:/, '');
+// Quita el prefijo ::ffff: y el puerto (Azure App Service envía "1.2.3.4:5678" en X-Forwarded-For)
+const limpiar = a => String(a || '').trim().toLowerCase().replace(/^::ffff:/, '').replace(/^(\d+\.\d+\.\d+\.\d+):\d+$/, '$1').replace(/^\[([^\]]+)\](:\d+)?$/, '$1');
 
 function cliente(req) {
   if (config.proxy) { // se confía en la última IP: la que añadió nuestro proxy

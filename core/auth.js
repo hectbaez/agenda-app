@@ -24,9 +24,13 @@ const slug = s => limpiarUsuario(s).normalize('NFD').replace(/[̀-ͯ]/g, '').rep
 
 // Primer arranque: un administrador de ejemplo
 if (users.length === 0) {
-  users.push({ id: crypto.randomUUID(), nombre: 'Administrador', usuario: 'admin', rol: 'admin', clave: hash('1234') });
+  // En un servidor público define AGENDA_ADMIN_CLAVE para que la contraseña inicial no sea la de ejemplo
+  const inicial = process.env.AGENDA_ADMIN_CLAVE || '1234';
+  users.push({ id: crypto.randomUUID(), nombre: 'Administrador', usuario: 'admin', rol: 'admin', clave: hash(inicial), cambiarClave: true }); // debe cambiarla al entrar
   store.save('usuarios');
-  console.log('Usuario creado: admin / contraseña 1234. Cámbiala desde el módulo Usuarios.');
+  console.log(process.env.AGENDA_ADMIN_CLAVE
+    ? 'Usuario creado: admin (contraseña de AGENDA_ADMIN_CLAVE). Cámbiala desde el módulo Usuarios.'
+    : 'Usuario creado: admin / contraseña 1234. Cámbiala desde el módulo Usuarios.');
 }
 
 // Migración de versiones anteriores (perfiles sin usuario, PIN -> clave, primer admin)
@@ -64,7 +68,31 @@ function login(usuario, clave, ip) {
   return { token, user: pub(u) };
 }
 
-function pub(u) { return { id: u.id, nombre: u.nombre, usuario: u.usuario, rol: u.rol }; }
+function pub(u) { return { id: u.id, nombre: u.nombre, usuario: u.usuario, rol: u.rol, cambiarClave: !!u.cambiarClave }; }
+
+// El usuario cambia su propia contraseña (obligatorio en el primer acceso si u.cambiarClave)
+function cambiarClave(id, actual, nueva, ip, req) {
+  const u = users.find(x => x.id === id);
+  if (!u) return { error: 'Usuario no encontrado' };
+  const k = 'clave:' + id, lim = intentos.get(k);
+  if (lim && lim.n >= 5 && Date.now() < lim.hasta) return { error: 'Demasiados intentos. Espera un minuto.' };
+  let ok = false;
+  try { ok = verify(String(actual ?? ''), u.clave); } catch {}
+  if (!ok) {
+    intentos.set(k, { n: (lim && Date.now() < lim.hasta ? lim.n : 0) + 1, hasta: Date.now() + 60000 });
+    return { error: 'La contraseña actual no es correcta' };
+  }
+  intentos.delete(k);
+  nueva = String(nueva ?? '');
+  if (nueva.length < 3) return { error: 'La contraseña nueva debe tener al menos 3 caracteres' };
+  if (nueva.length > 200) return { error: 'La contraseña nueva es demasiado larga' };
+  if (nueva === String(actual)) return { error: 'La contraseña nueva debe ser distinta de la actual' };
+  u.clave = hash(nueva);
+  delete u.cambiarClave;
+  store.save('usuarios');
+  cerrarSesiones(u.id, cookie(req)); // cierra sus otras sesiones; esta sigue abierta
+  return { user: pub(u) };
+}
 
 function cookie(req) {
   const m = /(?:^|;\s*)sid=([a-f0-9]+)/.exec(req.headers.cookie || '');
@@ -84,6 +112,6 @@ function fromRequest(req) {
 function logout(req) { const t = cookie(req); if (t) sessions.delete(t); }
 
 // Cierra las sesiones de un usuario (al borrarlo o cambiarle la contraseña)
-function cerrarSesiones(id) { for (const [t, s] of sessions) if (s.id === id) sessions.delete(t); }
+function cerrarSesiones(id, salvo) { for (const [t, s] of sessions) if (s.id === id && t !== salvo) sessions.delete(t); }
 
-module.exports = { users, ROLES, hash, login, logout, fromRequest, cerrarSesiones, pub, limpiarUsuario };
+module.exports = { users, ROLES, hash, login, logout, fromRequest, cerrarSesiones, cambiarClave, pub, limpiarUsuario };

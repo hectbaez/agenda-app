@@ -134,15 +134,60 @@ function login() {
   };
 }
 
+// ---- Cambio de contraseña (obligatorio en el primer acceso, o cuando el usuario quiera) ----
+function formClave() {
+  return `<form class="f-clave">
+    <label for="c-act">Contraseña actual</label><input id="c-act" class="campo" type="password" autocomplete="current-password" required>
+    <label for="c-new" style="margin-top:14px">Contraseña nueva</label><input id="c-new" class="campo" type="password" autocomplete="new-password" minlength="3" required>
+    <label for="c-rep" style="margin-top:14px">Repite la contraseña nueva</label><input id="c-rep" class="campo" type="password" autocomplete="new-password" minlength="3" required>
+    <label style="margin-top:12px;display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" class="ver-c"> Mostrar contraseñas</label>
+    <div class="err" role="alert"></div>`;
+}
+function enlazarClave(form, alTerminar) {
+  const campos = [...form.querySelectorAll('input[type=password]')];
+  form.querySelector('.ver-c').onchange = e => campos.forEach(c => c.type = e.target.checked ? 'text' : 'password');
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const [act, nue, rep] = campos.map(c => c.value), err = form.querySelector('.err');
+    if (nue !== rep) { err.textContent = 'La contraseña nueva y su repetición no coinciden'; return; }
+    try { await api('/api/clave', { method: 'POST', json: { actual: act, nueva: nue } }); alTerminar(); }
+    catch (er) { err.textContent = er.message; }
+  };
+}
+function claveObligatoria(user) {
+  $app.innerHTML = `<div class="auth">
+    <aside class="brand"><div class="mark">🔑</div><h1>Crea tu contraseña</h1>
+      <p>Por seguridad, la contraseña que te dieron es temporal. Elige una que solo tú conozcas.</p></aside>
+    <section class="panel"><div class="panel-in">
+      <h2>Hola, ${esc(user.nombre)}</h2><p class="sub">Cambia tu contraseña para continuar</p>
+      ${formClave()}<button class="btn grande">Guardar y entrar</button></form>
+      <button type="button" class="btn sec salir-c" style="width:100%;margin-top:14px">Salir</button>
+    </div></section></div>`;
+  enlazarClave($app.querySelector('form'), () => { toast('Contraseña actualizada ✔'); start(); });
+  $app.querySelector('.salir-c').onclick = async () => { await api('/api/logout', { method: 'POST' }); login(); };
+}
+function dialogoClave() {
+  const m = el(`<div class="modal"><div class="box"><h2 style="margin-top:0">Cambiar mi contraseña</h2>${formClave()}
+    <div style="display:flex;gap:10px;margin-top:16px"><button class="btn">Guardar</button><button type="button" class="btn sec cancelar">Cancelar</button></div></form></div></div>`);
+  document.body.append(m);
+  const cerrar = () => m.remove();
+  m.onclick = e => { if (e.target === m) cerrar(); };
+  m.querySelector('.cancelar').onclick = cerrar;
+  enlazarClave(m.querySelector('form'), () => { cerrar(); toast('Contraseña actualizada ✔'); });
+  m.querySelector('input').focus();
+}
+
 // ---- Aplicación principal -------------------------------------------
 async function start() {
   const me = await api('/api/me', { silencio: true }).catch(() => null);
   if (!me) return login();
+  if (me.user.cambiarClave) return claveObligatoria(me.user);
 
   $app.innerHTML = `<header class="top"><div class="in"><span class="logo">📅 Mi Agenda</span><nav></nav>
     <span class="quien"><span>${esc(me.user.nombre)}</span><span class="badge ${me.user.rol}">${PERFILES[me.user.rol]}</span>
-    <button class="btn sec sm inst" hidden>📲 Instalar</button><button class="btn sec sm salir">Salir</button></span></div></header><main></main>`;
+    <button class="btn sec sm inst" hidden>📲 Instalar</button><button class="btn sec sm clave">🔑 Contraseña</button><button class="btn sec sm salir">Salir</button></span></div></header><main></main>`;
   actualizarInstalar();
+  $app.querySelector('.clave').onclick = dialogoClave;
   const nav = $app.querySelector('nav'), main = $app.querySelector('main');
   $app.querySelector('.salir').onclick = async () => { await api('/api/logout', { method: 'POST' }); login(); };
 

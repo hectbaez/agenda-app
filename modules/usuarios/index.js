@@ -20,7 +20,7 @@ module.exports = ({ route, send, json, store, auth }) => {
     if (!/^[a-z0-9._-]{3,30}$/.test(usuario)) return send(res, 400, { error: 'El usuario debe tener 3 a 30 letras, números, punto, guion o guion bajo (sin espacios)' });
     if (clave.length < 3) return send(res, 400, { error: 'La contraseña debe tener al menos 3 caracteres' });
     if (users.some(u => u.usuario === usuario)) return send(res, 400, { error: 'Ese usuario ya existe' });
-    const u = { id: crypto.randomUUID(), nombre, usuario, rol, clave: hash(clave) };
+    const u = { id: crypto.randomUUID(), nombre, usuario, rol, clave: hash(clave), cambiarClave: true }; // la cambia en su primer acceso
     users.push(u); guardar();
     log('Creó usuario', `${usuario} (${nombre}) con perfil ${PERFIL[rol]}`);
     send(res, 201, auth.pub(u));
@@ -45,7 +45,8 @@ module.exports = ({ route, send, json, store, auth }) => {
       if (String(b.clave).length < 3) return send(res, 400, { error: 'La contraseña debe tener al menos 3 caracteres' });
       u.clave = hash(String(b.clave));
       cambios.push('contraseña');
-      if (u.id !== user.id) auth.cerrarSesiones(u.id);
+      if (u.id !== user.id) { u.cambiarClave = true; auth.cerrarSesiones(u.id); } // si el admin se la restablece a otro, debe cambiarla al entrar
+      else delete u.cambiarClave;
     }
     guardar();
     if (cambios.length) log('Modificó usuario', `${u.usuario}: ${cambios.join(', ')}`);
