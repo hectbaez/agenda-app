@@ -111,7 +111,7 @@ async function start() {
   const nav = $app.querySelector('nav'), main = $app.querySelector('main');
   $app.querySelector('.salir').onclick = async () => { await api('/api/logout', { method: 'POST' }); login(); };
 
-  const app = { user: me.user, api, subir, urlArchivo, el, esc, toast, esEditor: ['editor', 'admin'].includes(me.user.rol), esAdmin: me.user.rol === 'admin', PERFILES };
+  const app = { user: me.user, api, subir, urlArchivo, el, esc, toast, esEditor: ['editor', 'admin'].includes(me.user.rol), esAdmin: me.user.rol === 'admin', estatico: !!mock, PERFILES };
   const mods = {};
   async function abrir(m) {
     nav.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.id === m.id));

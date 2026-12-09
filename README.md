@@ -7,6 +7,12 @@ Sin dependencias: solo necesita [Node.js](https://nodejs.org) 18 o superior.
 - **Módulos:** cada carpeta de `modules/` agrega una pestaña (ver [modules/README.md](modules/README.md)).
 - **Bitácora:** registra accesos, consultas y cambios en `data/bitacora.jsonl` (solo se agrega, no se edita desde la app).
 
+- **Bloqueo de IP:** el administrador bloquea IPs o rangos IPv4 (`203.0.113.0/24`) desde la pestaña *Bloqueo de IP* o con el botón 🚫 de la bitácora.
+  Una IP bloqueada no puede abrir nada (ni la pantalla de acceso). No se puede bloquear la propia IP. La lista vive en `data/ips-bloqueadas.json`;
+  si alguien se bloquea por error, se edita ese archivo y se reinicia el servidor.
+  - **Detrás de un proxy** (Caddy, Nginx…) pon `"proxy": true` en `config.json` (o `AGENDA_PROXY=1`) para leer la IP real desde `X-Forwarded-For`.
+    Sin proxy debe quedar en `false`, o cualquiera podría falsear su IP.
+
 ## Modos de funcionamiento
 
 | Modo | Dónde guarda los datos | Cómo se usa |

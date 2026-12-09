@@ -149,6 +149,25 @@ export function crearMock(semilla, modulos) {
     return { ok: true };
   });
 
+  // Bloqueo de IP: en la versión web es solo una simulación (no hay IP de cliente ni servidor que bloquee)
+  const ipValida = s => (/^(\d{1,3}\.){3}\d{1,3}(\/(8|9|[12]\d|3[0-2]))?$/.test(s) && s.split('/')[0].split('.').every(n => +n <= 255)) || (/^[0-9a-f:]{3,39}$/.test(s) && s.includes(':'));
+  R('GET', '/api/ips', 'admin', () => { db.ips ||= []; return { mia: 'navegador (simulado)', lista: db.ips }; });
+  R('POST', '/api/ips', 'admin', ({ body: b, user }) => {
+    db.ips ||= [];
+    const regla = String(b.ip ?? '').trim().toLowerCase(), motivo = txt(b.motivo, 200);
+    if (!ipValida(regla)) throw new Err(400, 'Escribe una IP válida (ej. 203.0.113.5) o un rango IPv4 (ej. 203.0.113.0/24, mínimo /8)');
+    if (db.ips.some(r => r.ip === regla)) throw new Err(400, 'Esa IP ya está bloqueada');
+    const r = { id: uid(), ip: regla, motivo, fecha: new Date().toISOString(), por: user.usuario }; db.ips.push(r);
+    log(user, 'Bloqueó IP', regla + (motivo ? ' (' + motivo + ')' : ''));
+    return r;
+  });
+  R('DELETE', '/api/ips/:id', 'admin', ({ params, user }) => {
+    db.ips ||= [];
+    const i = db.ips.findIndex(r => r.id === params.id); if (i < 0) throw new Err(404, 'Regla no encontrada');
+    const [r] = db.ips.splice(i, 1); log(user, 'Desbloqueó IP', r.ip);
+    return { ok: true };
+  });
+
   R('GET', '/api/bitacora', 'admin', ({ query }) => {
     const q = (query.get('q') || '').toLowerCase(), usuario = query.get('usuario') || '', desde = query.get('desde') || '', hasta = query.get('hasta') || '';
     const usuarios = [...new Set(db.bitacora.map(e => e.usuario))].sort();

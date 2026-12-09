@@ -3,6 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const store = require('./store');
+const ip = require('./ip');
 
 const FILE = path.join(store.DATA, 'bitacora.jsonl');
 
@@ -12,7 +13,7 @@ function log(user, req, accion, detalle = '') {
     usuario: user?.usuario || '-',
     nombre: user?.nombre || '',
     rol: user?.rol || '',
-    ip: String(req?.socket?.remoteAddress || '').replace('::ffff:', ''),
+    ip: req ? ip.cliente(req) : '',
     accion,
     detalle: String(detalle).slice(0, 500),
   };

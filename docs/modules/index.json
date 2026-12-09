@@ -22,5 +22,14 @@
       "admin"
     ],
     "id": "bitacora"
+  },
+  {
+    "titulo": "Bloqueo de IP",
+    "icono": "🚫",
+    "orden": 96,
+    "roles": [
+      "admin"
+    ],
+    "id": "ips"
   }
 ]

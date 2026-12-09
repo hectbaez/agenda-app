@@ -27,15 +27,20 @@ export default {
       }
       const filas = d.items.map(e => {
         const fecha = new Date(e.t).toLocaleString('es', { dateStyle: 'short', timeStyle: 'medium' });
-        const mal = /fallido|denegado/i.test(e.accion);
+        const mal = /fallido|denegado|acceso bloqueado/i.test(e.accion);
         return `<tr><td class="f">${esc(fecha)}</td><td>${esc(e.usuario)}${e.nombre ? `<br><small>${esc(e.nombre)}${e.rol ? ' · ' + esc(PERFILES[e.rol] || e.rol) : ''}</small>` : ''}</td>
-          <td class="acc${mal ? ' mal' : ''}">${esc(e.accion)}</td><td>${esc(e.detalle)}</td><td class="f">${esc(e.ip)}</td></tr>`;
+          <td class="acc${mal ? ' mal' : ''}">${esc(e.accion)}</td><td>${esc(e.detalle)}</td><td class="f">${esc(e.ip)}${e.ip ? ` <button class="blk" data-ip="${esc(e.ip)}" title="Bloquear esta IP">🚫</button>` : ""}</td></tr>`;
       }).join('');
       res.innerHTML = `<div class="tabla"><table><thead><tr><th>Fecha y hora</th><th>Usuario</th><th>Acción</th><th>Detalle</th><th>IP</th></tr></thead>
         <tbody>${filas || '<tr><td colspan="5" class="vacio">No hay registros con ese filtro</td></tr>'}</tbody></table></div>
         <div class="pag"><button class="btn sec sm ant"${d.pagina <= 1 ? ' disabled' : ''}>◀ Anterior</button>
         <span>Página ${d.pagina} de ${d.paginas} · ${d.total} registro(s)</span>
         <button class="btn sec sm sig"${d.pagina >= d.paginas ? ' disabled' : ''}>Siguiente ▶</button></div>`;
+      res.querySelectorAll('.blk').forEach(x => x.onclick = async () => {
+        if (!confirm('¿Bloquear la IP ' + x.dataset.ip + '? No podrá usar la app.')) return;
+        try { await api('/api/ips', { method: 'POST', json: { ip: x.dataset.ip, motivo: 'Bloqueada desde la bitácora' } }); app.toast('IP bloqueada'); }
+        catch (er) { app.toast(er.message); }
+      });
       res.querySelector('.ant').onclick = () => { filtro.pagina = d.pagina - 1; cargar(); };
       res.querySelector('.sig').onclick = () => { filtro.pagina = d.pagina + 1; cargar(); };
     }

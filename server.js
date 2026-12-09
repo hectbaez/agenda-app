@@ -8,6 +8,9 @@ const auth = require('./core/auth');
 const audit = require('./core/audit');
 const config = require('./core/config');
 const seed = require('./core/seed');
+const ip = require('./core/ip');
+const ipblock = require('./core/ipblock');
+const avisos = new Map(); // IP -> última vez que se anotó un acceso bloqueado
 
 const PORT = process.env.PORT || 3000;
 const HOST = process.env.HOST || '0.0.0.0'; // accesible desde otros equipos de la red
@@ -45,7 +48,7 @@ function readBody(req, limit) {
 }
 
 const ctx = {
-  route, send, store, auth, audit,
+  route, send, store, auth, audit, ip, ipblock,
   json: async req => {
     const b = await readBody(req, 1e6);
     try { return b.length ? JSON.parse(b) : {}; }
@@ -71,7 +74,7 @@ modulos.sort((a, b) => (a.orden || 99) - (b.orden || 99));
 // ---- Rutas del núcleo ---------------------------------------------
 route('POST', '/api/login', undefined, async (req, res) => {
   const { usuario, clave } = await ctx.json(req);
-  const r = auth.login(usuario, clave, req.socket.remoteAddress);
+  const r = auth.login(usuario, clave, ip.cliente(req));
   if (r.error) {
     audit.log({ usuario: String(usuario ?? '').slice(0, 40) }, req, 'Inicio de sesión fallido', r.error);
     return send(res, 401, { error: r.error });
@@ -104,6 +107,17 @@ http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x');
     const pathname = decodeURIComponent(url.pathname);
     const user = auth.fromRequest(req);
+
+    // IPs bloqueadas: se rechazan todas las peticiones (páginas, API y archivos)
+    const regla = ipblock.bloqueada(ip.cliente(req));
+    if (regla) {
+      const k = ip.cliente(req), ahora = Date.now();
+      if (!avisos.has(k) || ahora - avisos.get(k) > 60000) { // un aviso por minuto por IP para no llenar la bitácora
+        avisos.set(k, ahora);
+        audit.log(user, req, 'Acceso bloqueado', `IP bloqueada por la regla ${regla.ip}`);
+      }
+      return send(res, 403, 'Acceso bloqueado');
+    }
 
     if (pathname.startsWith('/api/')) {
       if (req.method !== 'GET' && req.headers['x-requested-with'] !== 'agenda') return send(res, 403, { error: 'Solicitud no válida' });
