@@ -1,0 +1,112 @@
+{
+  "version": "2026-12-09-1",
+  "usuarios": [
+    {
+      "id": "002d8cb9-927f-42e7-a39d-28be2164ea41",
+      "nombre": "Administrador de prueba",
+      "usuario": "admin",
+      "clave": "admin",
+      "rol": "admin"
+    },
+    {
+      "id": "4c96a867-1ba4-4036-b762-071df8d04dd9",
+      "nombre": "Editor de prueba",
+      "usuario": "editor",
+      "clave": "editor",
+      "rol": "editor"
+    },
+    {
+      "id": "f376a97e-91ec-4eed-9ff0-be51f01b5d19",
+      "nombre": "Lector de prueba",
+      "usuario": "lector",
+      "clave": "lector",
+      "rol": "lector"
+    }
+  ],
+  "eventos": [
+    {
+      "id": "ad46c4d1-6b62-4ea9-a54f-1b823fab0b58",
+      "hora": "17:00",
+      "lugar": "Oficina",
+      "descripcion": "",
+      "titulo": "Cierre de mes (evento pasado)",
+      "fecha": "2026-12-06",
+      "archivos": []
+    },
+    {
+      "id": "b0dc52b0-e07c-4887-af8a-ac9724d9fce4",
+      "hora": "10:00",
+      "lugar": "Sala 2",
+      "descripcion": "Revisar avances de la semana y pendientes.",
+      "titulo": "Reunión de equipo",
+      "fecha": "2026-12-09",
+      "archivos": []
+    },
+    {
+      "id": "94b31b4b-f306-4574-8d33-585d5ea934ee",
+      "hora": "16:30",
+      "lugar": "Clínica Central",
+      "descripcion": "",
+      "titulo": "Cita médica",
+      "fecha": "2026-12-09",
+      "archivos": []
+    },
+    {
+      "id": "f66eab8f-4b74-404b-8b01-e85184e50017",
+      "hora": "09:00",
+      "lugar": "",
+      "descripcion": "Adjuntar el PDF del informe final.",
+      "titulo": "Entrega de informe",
+      "fecha": "2026-12-10",
+      "archivos": []
+    },
+    {
+      "id": "d5a26829-446d-4343-a086-53e4be2b8b2f",
+      "hora": "14:00",
+      "lugar": "Teléfono",
+      "descripcion": "",
+      "titulo": "Llamada con proveedor",
+      "fecha": "2026-12-10",
+      "archivos": []
+    },
+    {
+      "id": "28e98e36-e17e-4030-b260-16ac4aa5b32f",
+      "hora": "08:30",
+      "lugar": "Auditorio",
+      "descripcion": "",
+      "titulo": "Capacitación",
+      "fecha": "2026-12-12",
+      "archivos": []
+    },
+    {
+      "id": "8a2d40bc-5630-4848-9dee-bda087503bb8",
+      "hora": "",
+      "lugar": "Casa de Ana",
+      "descripcion": "",
+      "titulo": "Cumpleaños de Ana",
+      "fecha": "2026-12-15",
+      "archivos": []
+    },
+    {
+      "id": "76c2ecc6-3546-4ae7-9cb2-229c7c4669e2",
+      "hora": "11:00",
+      "lugar": "Sala 1",
+      "descripcion": "",
+      "titulo": "Revisión mensual",
+      "fecha": "2026-12-19",
+      "archivos": []
+    },
+    {
+      "id": "82e9915d-ba0a-414b-bc51-2014a2a155b8",
+      "hora": "15:00",
+      "lugar": "Sala 3",
+      "descripcion": "",
+      "titulo": "Evento de fin de mes",
+      "fecha": "2027-01-02",
+      "archivos": []
+    }
+  ],
+  "bitacora": [],
+  "ips": [],
+  "archivos": {}
+}
