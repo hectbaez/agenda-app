@@ -3,6 +3,7 @@
 // Funciona con el servidor real o, en modo prueba estático (GitHub Pages), con mock-api.js.
 // Las rutas son relativas (sin "/" inicial) para que funcione también bajo /nombre-del-repo/.
 import { crearAlarmas } from './alarmas.js';
+import { crearVisor } from './visor.js';
 const $app = document.getElementById('app');
 let alarmas = null; // alarmas de eventos (se crea al iniciar sesión)
 
@@ -61,6 +62,7 @@ export async function subir(url, file) {
   return d;
 }
 const urlArchivo = id => mock ? mock.urlArchivo(id) : 'api/archivos/' + encodeURIComponent(id);
+const visor = crearVisor({ el, esc, urlArchivo }); // ver imágenes y PDF sin salir de la app
 
 // ---- Aviso de modo prueba -------------------------------------------------
 if (cfg.modo === 'prueba') {
@@ -199,7 +201,7 @@ async function start() {
   const nav = $app.querySelector('nav'), main = $app.querySelector('main');
   $app.querySelector('.salir').onclick = async () => { await api('/api/logout', { method: 'POST' }); login(); };
 
-  const app = { user: me.user, api, subir, urlArchivo, el, esc, toast, esEditor: ['editor', 'admin'].includes(me.user.rol), esAdmin: me.user.rol === 'admin', estatico: !!mock, PERFILES };
+  const app = { user: me.user, api, subir, urlArchivo, verArchivos: visor.abrir, el, esc, toast, esEditor: ['editor', 'admin'].includes(me.user.rol), esAdmin: me.user.rol === 'admin', estatico: !!mock, PERFILES };
   const mods = {};
   async function abrir(m) {
     nav.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.id === m.id));

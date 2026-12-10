@@ -346,7 +346,7 @@ export function crearMock(semilla, modulos, almacen) {
           blobs.set(id, url);
           document.querySelectorAll('[data-arch]').forEach(el => {
             if (el.dataset.arch !== id) return;
-            if (el.tagName === 'IMG') el.src = url; else el.href = url;
+            if (el.tagName === 'IMG' || el.tagName === 'IFRAME') el.src = url; else el.href = url;
           });
         }).catch(() => urlArchivo.pendientes.delete(id));
     }

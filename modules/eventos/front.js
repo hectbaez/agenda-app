@@ -140,11 +140,13 @@ export default {
         <button class="btn cerrar">Cerrar</button></div></div>`);
       const adj = m.querySelector('.adj');
       if (!e.archivos.length) adj.innerHTML = '<span class="vacio">Sin archivos</span>';
-      for (const a of e.archivos) {
+      for (const [n, a] of e.archivos.entries()) {
         const img = a.mime.startsWith('image/');
         const c = el(`<div class="a"><a data-arch="${esc(a.id)}" href="${esc(urlArchivo(a.id))}" target="_blank" rel="noopener">
           ${img ? `<img data-arch="${esc(a.id)}" src="${esc(urlArchivo(a.id))}" alt="">` : '<div class="pdf">📄</div>'}${esc(a.nombre)}</a>
           ${esEditor ? '<button class="x" title="Quitar">×</button>' : ''}</div>`);
+        // Se ve dentro de la app (visor con «Volver»); el enlace queda como respaldo si el visor no existiera
+        if (app.verArchivos) c.querySelector('a').addEventListener('click', ev => { ev.preventDefault(); app.verArchivos(e.archivos, n); });
         c.querySelector('.x')?.addEventListener('click', async () => {
           if (!confirm('¿Quitar este archivo?')) return;
           await api(`/api/eventos/${e.id}/archivos/${a.id}`, { method: 'DELETE' });

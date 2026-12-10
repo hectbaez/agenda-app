@@ -16,6 +16,8 @@ Sin dependencias: solo necesita [Node.js](https://nodejs.org) 18 o superior.
 - **Calendario:** al tocar un día se abre una ventana con todo lo que hay ese día (hora, lugar, notas, adjuntos); los editores pueden agregar un evento desde ahí.
 - **Cámara (celulares y tabletas):** el botón **📷 Tomar foto** abre la cámara y adjunta la foto al evento. El navegador pide el permiso de cámara la primera vez.
   Las fotos se reducen a 1600 px antes de subirlas.
+- **Visor de adjuntos:** las imágenes y los PDF se ven dentro de la app (sin abrir otra pestaña), con botón **‹ Volver**, la tecla Esc o el gesto/botón «atrás» del celular.
+  Con varias imágenes se pasa con las flechas o deslizando; tocar la imagen la amplía. En iPhone/iPad los PDF se ofrecen con un botón «Abrir PDF» porque Safari no los muestra completos dentro de la página.
 - **App instalable:** la página trae manifest, íconos y service worker. En Android/Chrome aparece el botón **📲 Instalar**; en iPhone/iPad:
   Safari → Compartir → *Añadir a pantalla de inicio*. Se abre a pantalla completa, sin barra del navegador. Requiere **HTTPS** (o `localhost`);
   por `http://IP-de-la-red` el navegador solo crea un marcador. Los íconos se regeneran con `node scripts/make-icons.js`.
