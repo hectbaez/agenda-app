@@ -19,6 +19,11 @@ module.exports = ({ route, send, json, raw, store }) => {
   const find = id => eventos.find(e => e.id === id);
   const txt = (v, max) => String(v ?? '').trim().slice(0, max);
   const resumen = e => `"${e.titulo}" (${e.fecha}${e.hora ? ' ' + e.hora : ''})`;
+  // Estado del evento: "activo" (por omisión; los eventos anteriores no lo traen), "cancelado" o "pospuesto".
+  // Cancelado/pospuesto = solo lectura (histórico) y sin alarmas; solo se puede cambiar su estado o eliminarlo.
+  const ESTADOS = ['activo', 'cancelado', 'pospuesto'];
+  const estadoDe = e => ESTADOS.includes(e.estado) ? e.estado : 'activo';
+  const SOLO_LECTURA = ev => ({ error: `El evento está ${estadoDe(ev)}: es de solo lectura. Reactívalo para modificarlo.` });
 
   function limpiar(b) {
     const e = {
@@ -42,7 +47,7 @@ module.exports = ({ route, send, json, raw, store }) => {
   route('POST', '/api/eventos', 'editor', async (req, res, { log }) => {
     const { e, error } = limpiar(await json(req));
     if (error) return send(res, 400, { error });
-    const nuevo = { id: crypto.randomUUID(), ...e, archivos: [] };
+    const nuevo = { id: crypto.randomUUID(), ...e, estado: 'activo', archivos: [] };
     eventos.push(nuevo); guardar();
     log('Creó evento', resumen(nuevo));
     send(res, 201, nuevo);
@@ -51,6 +56,7 @@ module.exports = ({ route, send, json, raw, store }) => {
   route('PUT', '/api/eventos/:id', 'editor', async (req, res, { params, log }) => {
     const ev = find(params.id);
     if (!ev) return send(res, 404, { error: 'Evento no encontrado' });
+    if (estadoDe(ev) !== 'activo') return send(res, 409, SOLO_LECTURA(ev));
     const { e, error } = limpiar(await json(req));
     if (error) return send(res, 400, { error });
     const antes = { ...ev };
@@ -58,6 +64,20 @@ module.exports = ({ route, send, json, raw, store }) => {
     const dif = Object.keys(e).filter(k => antes[k] !== e[k])
       .map(k => `${k}: "${String(antes[k]).slice(0, 60)}" → "${String(e[k]).slice(0, 60)}"`);
     log('Editó evento', resumen(antes) + (dif.length ? ' | ' + dif.join('; ') : ' | sin cambios'));
+    send(res, 200, ev);
+  });
+
+  // Cambiar el estado (activo / cancelado / pospuesto). Es lo único que se puede hacer sobre un evento cancelado o pospuesto.
+  route('PUT', '/api/eventos/:id/estado', 'editor', async (req, res, { params, log }) => {
+    const ev = find(params.id);
+    if (!ev) return send(res, 404, { error: 'Evento no encontrado' });
+    const nuevo = String((await json(req)).estado || '');
+    if (!ESTADOS.includes(nuevo)) return send(res, 400, { error: 'Estado no válido' });
+    const antes = estadoDe(ev);
+    if (antes !== nuevo) {
+      ev.estado = nuevo; guardar();
+      log('Cambió estado de evento', `${resumen(ev)} | estado: "${antes}" → "${nuevo}"`);
+    }
     send(res, 200, ev);
   });
 
@@ -75,6 +95,7 @@ module.exports = ({ route, send, json, raw, store }) => {
   route('POST', '/api/eventos/:id/archivos', 'editor', async (req, res, { params, log }) => {
     const ev = find(params.id);
     if (!ev) return send(res, 404, { error: 'Evento no encontrado' });
+    if (estadoDe(ev) !== 'activo') return send(res, 409, SOLO_LECTURA(ev));
     const nombre = path.basename(decodeURIComponent(req.headers['x-filename'] || 'archivo')).slice(0, 120);
     const ext = path.extname(nombre).toLowerCase();
     const tipo = TIPOS[ext];
@@ -93,6 +114,7 @@ module.exports = ({ route, send, json, raw, store }) => {
     const ev = find(params.id);
     const i = ev ? ev.archivos.findIndex(a => a.id === params.aid) : -1;
     if (i < 0) return send(res, 404, { error: 'Archivo no encontrado' });
+    if (estadoDe(ev) !== 'activo') return send(res, 409, SOLO_LECTURA(ev));
     store.borrarArchivo(params.aid);
     const [quitado] = ev.archivos.splice(i, 1); guardar();
     log('Quitó archivo', `${quitado.nombre} de ${resumen(ev)}`);

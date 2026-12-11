@@ -88,6 +88,7 @@ export function crearAlarmas({ api, el, esc, toast, alVencer = () => {}, refresc
 
   // ---- Cuándo suena ----------------------------------------------------------
   const inicio = e => new Date(e.fecha + 'T' + e.hora + ':00').getTime();
+  const vigente = e => e.estado !== 'cancelado' && e.estado !== 'pospuesto'; // los cancelados y pospuestos no tienen alarma
   const fmt = n => n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ' ' + (n % 60) + ' min' : ''}`;
   const texto = a => { const f = Math.round((a.ini - Date.now()) / MIN); return (f <= 0 ? 'Empieza ahora' : 'Empieza en ' + fmt(f)) + ' · ' + a.ev.hora; };
 
@@ -103,7 +104,7 @@ export function crearAlarmas({ api, el, esc, toast, alVencer = () => {}, refresc
     if (!prefs.activa) return;
     const ahora = Date.now(), nuevas = [];
     for (const ev of eventos) {
-      if (!ev.hora) continue; // sin hora no hay alarma
+      if (!ev.hora || !vigente(ev)) continue; // sin hora no hay alarma; cancelados y pospuestos tampoco
       const ini = inicio(ev);
       if (!(ini > ahora - 10 * MIN)) continue;
       const debidos = prefs.avisos.filter(m => ahora >= ini - m * MIN && ahora <= (m === 0 ? ini + 10 * MIN : ini));
@@ -150,7 +151,15 @@ export function crearAlarmas({ api, el, esc, toast, alVencer = () => {}, refresc
 
   // ---- Datos -----------------------------------------------------------------
   async function recargar() {
-    try { eventos = await api('/api/eventos?auto=1', { silencio: true }); tick(); }
+    try {
+      eventos = await api('/api/eventos?auto=1', { silencio: true });
+      // Si un evento se canceló o pospuso mientras sonaba o estaba en espera, se retira el aviso
+      const ok = a => { const ev = eventos.find(x => x.id === a.ev.id); return ev && vigente(ev); };
+      const n = activas.length;
+      activas = activas.filter(ok); pospuestas = pospuestas.filter(p => ok(p));
+      if (activas.length !== n) pintar();
+      tick();
+    }
     catch (e) { if (e.status === 401) { detener(); alVencer(); } }
   }
   const vis = () => { if (!document.hidden) { recargar(); tick(); } };
@@ -182,7 +191,7 @@ export function crearAlarmas({ api, el, esc, toast, alVencer = () => {}, refresc
     const ahora = Date.now();
     let mejor = null;
     for (const ev of eventos) {
-      if (!ev.hora) continue;
+      if (!ev.hora || !vigente(ev)) continue;
       const ini = inicio(ev);
       for (const m of prefs.avisos) { const t = ini - m * MIN; if (t > ahora && (!mejor || t < mejor.t)) mejor = { t, ev, m }; }
     }

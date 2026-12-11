@@ -213,3 +213,18 @@ main { padding-bottom: calc(60px + env(safe-area-inset-bottom)); }
 .visor-flecha.ant { left: max(8px, env(safe-area-inset-left)); }
 .visor-flecha.sig { right: max(8px, env(safe-area-inset-right)); }
 .visor-flecha[hidden] { display: none; }
+
+/* ---- Estado del evento: cancelado / pospuesto (histórico, solo lectura) ---- */
+.est { display: inline-block; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; margin: 2px 0; }
+.est.cancelado { background: #fee2e2; color: #991b1b; }
+.est.pospuesto { background: #fef3c7; color: #92400e; }
+.ev.cancelado, .ev.pospuesto { background: #f3f4f6; border-style: dashed; }
+.ev.cancelado .t, .ev.cancelado .h { text-decoration: line-through; color: var(--mute); }
+.ev.pospuesto .t, .ev.pospuesto .h { color: var(--mute); }
+.chip.cancelado { background: #e5e7eb; color: #6b7280; text-decoration: line-through; }
+.chip.pospuesto { background: #fef3c7; color: #92400e; }
+.est-aviso { border-radius: 10px; padding: 8px 12px; margin: 6px 0 10px; font-size: 14px; }
+.est-aviso.cancelado { background: #fee2e2; color: #991b1b; }
+.est-aviso.pospuesto { background: #fef3c7; color: #92400e; }
+.det.cancelado h2 { text-decoration: line-through; color: var(--mute); }
+.estado-bt { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; font-size: 14px; color: var(--mute); }

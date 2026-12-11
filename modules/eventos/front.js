@@ -33,10 +33,15 @@ export default {
       pintar();
     }
 
+    // Estado del evento: los cancelados y pospuestos quedan como histórico (solo lectura, sin alarma)
+    const ESTADOS = { cancelado: '🚫 Cancelado', pospuesto: '⏸ Pospuesto' };
+    const estadoDe = e => ESTADOS[e.estado] ? e.estado : 'activo';
+    const etiqueta = e => estadoDe(e) === 'activo' ? '' : `<span class="est ${estadoDe(e)}">${ESTADOS[e.estado]}</span>`;
+
     function tarjeta(e) {
       const n = e.archivos.length;
-      const c = el(`<div class="ev"><div class="h">${esc(e.hora || '—')}</div>
-        <div><div class="t">${esc(e.titulo)}</div><div class="s">${esc(e.lugar ? '📍 ' + e.lugar : '')}</div></div>
+      const c = el(`<div class="ev ${estadoDe(e)}"><div class="h">${esc(e.hora || '—')}</div>
+        <div><div class="t">${esc(e.titulo)}</div>${etiqueta(e)}<div class="s">${esc(e.lugar ? '📍 ' + e.lugar : '')}</div></div>
         ${n ? `<span class="clip">📎 ${n}</span>` : ''}</div>`);
       c.onclick = () => detalle(e.id);
       return c;
@@ -79,7 +84,7 @@ export default {
         const cls = ['d', d.getMonth() !== m && 'out', s === sh && 'hoy', s === sel && 'sel'].filter(Boolean).join(' ');
         const etq = d.getDate() === 1 && d.getMonth() !== m ? d.toLocaleDateString('es', { day: 'numeric', month: 'short' }) : d.getDate();
         celdas += `<button class="${cls}" data-f="${s}"><span class="n">${etq}</span>` +
-          l.slice(0, 2).map(e => `<span class="chip">${esc(e.hora ? e.hora + ' ' : '')}${esc(e.titulo)}</span>`).join('') +
+          l.slice(0, 2).map(e => `<span class="chip ${estadoDe(e)}">${esc(e.hora ? e.hora + ' ' : '')}${esc(e.titulo)}</span>`).join('') +
           (l.length > 2 ? `<span class="mas">+${l.length - 2} más</span>` : '') +
           (l.length ? `<span class="pts">${'●'.repeat(Math.min(l.length, 3))}</span>` : '') + '</button>';
       }
@@ -107,8 +112,8 @@ export default {
       const caja = m.querySelector('.lista-dia');
       for (const e of l) {
         const n = e.archivos.length;
-        const c = el(`<div class="ev pev"><div class="h">${esc(e.hora || '—')}</div><div class="cuerpo">
-          <div class="t">${esc(e.titulo)}</div>${e.lugar ? `<div class="s">📍 ${esc(e.lugar)}</div>` : ''}
+        const c = el(`<div class="ev pev ${estadoDe(e)}"><div class="h">${esc(e.hora || '—')}</div><div class="cuerpo">
+          <div class="t">${esc(e.titulo)}</div>${etiqueta(e)}${e.lugar ? `<div class="s">📍 ${esc(e.lugar)}</div>` : ''}
           ${e.descripcion ? `<div class="s desc">${esc(e.descripcion)}</div>` : ''}
           ${n ? `<div class="s">📎 ${n} ${n === 1 ? 'archivo adjunto' : 'archivos adjuntos'}</div>` : ''}</div>
           <span class="ver-mas">Ver ›</span></div>`);
@@ -128,23 +133,37 @@ export default {
 
     function detalle(id) {
       const e = eventos.find(x => x.id === id); if (!e) return;
-      const m = ventana(`<div class="det"><h2>${esc(e.titulo)}</h2>
+      const activo = estadoDe(e) === 'activo'; // cancelado / pospuesto: solo lectura (histórico)
+      const m = ventana(`<div class="det ${estadoDe(e)}"><h2>${esc(e.titulo)}</h2>
+        ${activo ? '' : `<div class="est-aviso ${estadoDe(e)}"><b>${ESTADOS[e.estado]}</b> · solo lectura (histórico) y sin alarmas.</div>`}
         <p>📅 <b>${larga(e.fecha)}</b>${e.hora ? ' · 🕐 ' + esc(e.hora) : ''}</p>
         ${e.lugar ? `<p>📍 ${esc(e.lugar)}</p>` : ''}${e.descripcion ? `<p>${esc(e.descripcion)}</p>` : ''}
         <label>Archivos adjuntos</label><div class="adj"></div>
-        ${esEditor ? `<div style="margin-top:12px"><label class="btn sec sm" style="display:inline-block;cursor:pointer;margin:0">
+        ${esEditor && activo ? `<div style="margin-top:12px"><label class="btn sec sm" style="display:inline-block;cursor:pointer;margin:0">
           📎 Adjuntar PDF o imagen<input type="file" class="arch" accept=".pdf,.png,.jpg,.jpeg,.gif,.webp" multiple hidden></label>
           ${movil ? `<label class="btn sec sm" style="display:inline-block;cursor:pointer;margin:0 0 0 8px">
           📷 Tomar foto<input type="file" class="cam" accept="image/*" capture="environment" hidden></label>` : ''}</div>` : ''}
-        <div class="acciones">${esEditor ? '<button class="btn red sm del">Eliminar</button><button class="btn sec ed">Editar</button>' : ''}
+        ${esEditor ? `<div class="estado-bt"><span>Estado:</span>${activo
+          ? '<button class="btn sec sm est-can" data-e="cancelado">🚫 Cancelar evento</button><button class="btn sec sm est-pos" data-e="pospuesto">⏸ Posponer</button>'
+          : '<button class="btn sec sm" data-e="activo">↩ Reactivar evento</button>'
+            + (estadoDe(e) === 'cancelado' ? '<button class="btn sec sm" data-e="pospuesto">⏸ Marcar pospuesto</button>' : '<button class="btn sec sm" data-e="cancelado">🚫 Marcar cancelado</button>')}</div>` : ''}
+        <div class="acciones">${esEditor ? '<button class="btn red sm del">Eliminar</button>' + (activo ? '<button class="btn sec ed">Editar</button>' : '') : ''}
         <button class="btn cerrar">Cerrar</button></div></div>`);
+      for (const b of m.querySelectorAll('[data-e]')) b.onclick = async () => {
+        const nuevo = b.dataset.e;
+        if (nuevo !== 'activo' && !confirm(`¿Marcar "${e.titulo}" como ${nuevo}? Quedará de solo lectura y sin alarmas (puedes reactivarlo después).`)) return;
+        try {
+          await api(`/api/eventos/${e.id}/estado`, { method: 'PUT', json: { estado: nuevo } });
+          m.remove(); toast(nuevo === 'activo' ? 'Evento reactivado' : 'Evento ' + nuevo); await cargar(); detalle(id);
+        } catch (er) { toast(er.message); }
+      };
       const adj = m.querySelector('.adj');
       if (!e.archivos.length) adj.innerHTML = '<span class="vacio">Sin archivos</span>';
       for (const [n, a] of e.archivos.entries()) {
         const img = a.mime.startsWith('image/');
         const c = el(`<div class="a"><a data-arch="${esc(a.id)}" href="${esc(urlArchivo(a.id))}" target="_blank" rel="noopener">
           ${img ? `<img data-arch="${esc(a.id)}" src="${esc(urlArchivo(a.id))}" alt="">` : '<div class="pdf">📄</div>'}${esc(a.nombre)}</a>
-          ${esEditor ? '<button class="x" title="Quitar">×</button>' : ''}</div>`);
+          ${esEditor && activo ? '<button class="x" title="Quitar">×</button>' : ''}</div>`);
         // Se ve dentro de la app (visor con «Volver»); el enlace queda como respaldo si el visor no existiera
         if (app.verArchivos) c.querySelector('a').addEventListener('click', ev => { ev.preventDefault(); app.verArchivos(e.archivos, n); });
         c.querySelector('.x')?.addEventListener('click', async () => {

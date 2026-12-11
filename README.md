@@ -16,6 +16,7 @@ Sin dependencias: solo necesita [Node.js](https://nodejs.org) 18 o superior.
 - **Calendario:** al tocar un día se abre una ventana con todo lo que hay ese día (hora, lugar, notas, adjuntos); los editores pueden agregar un evento desde ahí.
 - **Cámara (celulares y tabletas):** el botón **📷 Tomar foto** abre la cámara y adjunta la foto al evento. El navegador pide el permiso de cámara la primera vez.
   Las fotos se reducen a 1600 px antes de subirlas.
+- **Estado del evento:** un evento puede marcarse **cancelado** o **pospuesto** (botones en su ficha; los editores pueden reactivarlo). Queda como histórico: solo lectura (no se edita ni se le cambian adjuntos), sin alarmas ni notificaciones push, y se muestra tachado/etiquetado. Solo se puede reactivar o eliminar. Cada cambio de estado queda en la bitácora.
 - **Visor de adjuntos:** las imágenes y los PDF se ven dentro de la app (sin abrir otra pestaña), con botón **‹ Volver**, la tecla Esc o el gesto/botón «atrás» del celular.
   Con varias imágenes se pasa con las flechas o deslizando; tocar la imagen la amplía. En iPhone/iPad los PDF se ofrecen con un botón «Abrir PDF» porque Safari no los muestra completos dentro de la página.
 - **App instalable:** la página trae manifest, íconos y service worker. En Android/Chrome aparece el botón **📲 Instalar**; en iPhone/iPad:

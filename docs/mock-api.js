@@ -176,13 +176,24 @@ export function crearMock(semilla, modulos, almacen) {
     if (!query.get('auto')) logLeer(user, 'Consultó la agenda'); // auto=1: refresco de las alarmas, no se anota
     return [...db.eventos].sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')));
   });
+  // Estado: activo (por omisión), cancelado o pospuesto. Los dos últimos son solo lectura y sin alarmas.
+  const ESTADOS = ['activo', 'cancelado', 'pospuesto'];
+  const estadoDe = e => ESTADOS.includes(e.estado) ? e.estado : 'activo';
+  const soloActivo = ev => { if (estadoDe(ev) !== 'activo') throw new Err(409, `El evento está ${estadoDe(ev)}: es de solo lectura. Reactívalo para modificarlo.`); };
   R('POST', '/api/eventos', 'editor', ({ body, user }) => {
-    const nuevo = { id: uid(), ...limpiar(body), archivos: [] };
+    const nuevo = { id: uid(), ...limpiar(body), estado: 'activo', archivos: [] };
     db.eventos.push(nuevo); log(user, 'Creó evento', resumen(nuevo));
     return nuevo;
   });
+  R('PUT', '/api/eventos/:id/estado', 'editor', ({ params, body, user }) => {
+    const ev = evento(params.id), nuevo = String(body.estado || ''), antes = estadoDe(ev);
+    if (!ESTADOS.includes(nuevo)) throw new Err(400, 'Estado no válido');
+    if (antes !== nuevo) { ev.estado = nuevo; log(user, 'Cambió estado de evento', `${resumen(ev)} | estado: "${antes}" → "${nuevo}"`); }
+    return ev;
+  });
   R('PUT', '/api/eventos/:id', 'editor', ({ params, body, user }) => {
-    const ev = evento(params.id), e = limpiar(body), antes = { ...ev };
+    const ev = evento(params.id); soloActivo(ev);
+    const e = limpiar(body), antes = { ...ev };
     Object.assign(ev, e);
     const dif = Object.keys(e).filter(k => antes[k] !== e[k]).map(k => `${k}: "${String(antes[k]).slice(0, 60)}" → "${String(e[k]).slice(0, 60)}"`);
     log(user, 'Editó evento', resumen(antes) + (dif.length ? ' | ' + dif.join('; ') : ' | sin cambios'));
@@ -196,7 +207,7 @@ export function crearMock(semilla, modulos, almacen) {
     return { ok: true };
   });
   R('POST', '/api/eventos/:id/archivos', 'editor', async ({ params, body, user }) => {
-    const ev = evento(params.id), f = body.file;
+    const ev = evento(params.id), f = body.file; soloActivo(ev);
     const ext = (/\.[^.]+$/.exec(f.name) || [''])[0].toLowerCase();
     if (!TIPOS[ext]) throw new Err(400, 'Solo se permiten PDF e imágenes (png, jpg, gif, webp)');
     if (f.size > MAX_BYTES) throw new Err(413, `En modo prueba el archivo puede pesar hasta ${MAX_BYTES / 1024 / 1024} MB`);
@@ -214,6 +225,7 @@ export function crearMock(semilla, modulos, almacen) {
   R('DELETE', '/api/eventos/:id/archivos/:aid', 'editor', ({ params, user }) => {
     const ev = evento(params.id), i = ev.archivos.findIndex(a => a.id === params.aid);
     if (i < 0) throw new Err(404, 'Archivo no encontrado');
+    soloActivo(ev);
     const [q] = ev.archivos.splice(i, 1); quitarArchivo(q.id);
     log(user, 'Quitó archivo', `${q.nombre} de ${resumen(ev)}`);
     return { ok: true };

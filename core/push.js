@@ -144,6 +144,7 @@ function revisar() {
     if (!pr.activa || !pr.avisos.length) continue;
     for (const ev of eventos) {
       if (!ev.hora || !/^\d{4}-\d{2}-\d{2}$/.test(ev.fecha)) continue;
+      if (ev.estado === 'cancelado' || ev.estado === 'pospuesto') continue; // no se avisa de eventos cancelados o pospuestos
       const ini = aMs(ev.fecha, ev.hora, s.zona);
       if (!(ini > ahora - 10 * MIN)) continue;
       const debidos = pr.avisos.filter(m => ahora >= ini - m * MIN && ahora <= (m === 0 ? ini + 10 * MIN : ini));
